@@ -1,0 +1,8 @@
+python-docx
+python-pptx
+playwright
+fastapi
+uvicorn
+pillow
+python-multipart
+edge-tts
