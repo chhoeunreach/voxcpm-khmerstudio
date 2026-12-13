@@ -6,3 +6,5 @@ uvicorn
 pillow
 python-multipart
 edge-tts
+beautifulsoup4
+pywebview

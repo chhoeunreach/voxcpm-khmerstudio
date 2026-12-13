@@ -67,6 +67,14 @@ def _render_slide_image(slide: SlideItem, out_png: str, index: int, total: int) 
         except Exception:
             pass
 
+    # Bottom caption bar (Khmer / English narration caption)
+    draw.rectangle([(0, h - 85), (w, h)], fill=(15, 23, 42))
+    cap_lines = textwrap.wrap(slide.narration, width=78)[:2]
+    cy = h - 72
+    for cl in cap_lines:
+        draw.text((40, cy), cl, fill=(248, 250, 252), font=font_small)
+        cy += 28
+
     img.save(out_png)
 
 
@@ -93,12 +101,24 @@ def _create_silent_mp3(out_mp3: str, duration: int = 4) -> None:
     )
 
 
-def generate_video(plan: PresentationPlan, output_path: str, work_dir: str) -> str:
+def generate_video(
+    plan: PresentationPlan,
+    output_path: str,
+    work_dir: str,
+    voice: str | None = None,
+    voice_mode: str = "single",
+) -> str:
     """Generate a tutorial MP4 video from PresentationPlan."""
     work = Path(work_dir)
     work.mkdir(parents=True, exist_ok=True)
 
-    voice = "km-KH-SreymomNeural" if plan.language == "km" else "en-US-AriaNeural"
+    if not voice:
+        voice = "km-KH-SreymomNeural" if plan.language == "km" else "en-US-AriaNeural"
+    multi_voices = (
+        ["km-KH-SreymomNeural", "km-KH-PisethNeural"]
+        if plan.language == "km"
+        else ["en-US-AriaNeural", "en-US-GuyNeural"]
+    )
     segments: List[str] = []
     total = len(plan.slides)
 
@@ -109,7 +129,8 @@ def generate_video(plan: PresentationPlan, output_path: str, work_dir: str) -> s
 
         _render_slide_image(slide, png_path, idx, total)
 
-        ok = asyncio.run(_tts_edge(slide.narration, mp3_path, voice))
+        slide_voice = multi_voices[(idx - 1) % len(multi_voices)] if voice_mode == "multi" else voice
+        ok = asyncio.run(_tts_edge(slide.narration, mp3_path, slide_voice))
         if not ok:
             _create_silent_mp3(mp3_path, duration=4)
 

@@ -31,6 +31,8 @@ class PresentationPlan:
     key_files: List[str]
     slides: List[SlideItem] = field(default_factory=list)
     language: str = "km"  # "km" (Khmer) or "en" (English)
+    company_name: str = ""
+    role_name: str = "General User"
 
 
 def _clean_lines(text: str, max_lines: int = 5, max_len: int = 140) -> List[str]:
@@ -47,15 +49,37 @@ def _clean_lines(text: str, max_lines: int = 5, max_len: int = 140) -> List[str]
     return lines or ["ព័ត៌មានលម្អិតត្រូវបានដកស្រង់ពីប្រព័ន្ធពិត។"]
 
 
-def build_presentation_plan(data: ExtractedProjectData, language: str = "km") -> PresentationPlan:
+def build_presentation_plan(
+    data: ExtractedProjectData,
+    language: str = "km",
+    company_name: str = "",
+    role_name: str = "General User",
+    template_style: str = "tutorial",
+) -> PresentationPlan:
     """Build a grounded PresentationPlan from ExtractedProjectData."""
     is_km = language == "km"
 
+    brand_prefix = f"{company_name} — " if company_name else ""
     subtitle = (
-        f"ប្រភព: {data.source_value}" if is_km else f"Source: {data.source_value}"
+        f"{brand_prefix}តួនាទី: {role_name} | ប្រភព: {data.source_value}"
+        if is_km
+        else f"{brand_prefix}Role: {role_name} | Source: {data.source_value}"
     )
 
     slides: List[SlideItem] = []
+
+    tone_intro = {
+        "tutorial": f"សួស្តី! ថ្ងៃនេះយើងនឹងមកមើលការណែនាំប្រើប្រាស់ {data.title} ជាជំហានៗ។",
+        "presentation": f"សួស្តី! នេះគឺជាបទបង្ហាញផ្លូវការអំពី {data.title}។",
+        "report": f"របាយការណ៍សង្ខេបអំពីរចនាសម្ព័ន្ធ និងមុខងាររបស់ {data.title}។",
+        "entertainment": f"តោះ! មកស្គាល់ {data.title} ទាំងអស់គ្នាបែបងាយៗ និងរីករាយ!",
+        "comedy": f"ហេឡូ! កុំឱ្យធុញ តោះមកមើល {data.title} ថាតើមានអ្វីពិសេសខ្លះ!",
+    }
+    first_narration = (
+        tone_intro.get(template_style, tone_intro["tutorial"]) + f" {data.summary[:160]}"
+        if is_km
+        else f"Welcome! This is a {template_style} overview of {data.title}. {data.summary[:160]}"
+    )
 
     # Slide 1: Overview
     slides.append(
@@ -66,11 +90,7 @@ def build_presentation_plan(data: ExtractedProjectData, language: str = "km") ->
                 f"{'ប្រភេទប្រភព' if is_km else 'Source Type'}: {data.source_type}",
                 data.summary[:160] if data.summary else data.source_value,
             ],
-            narration=(
-                f"សួស្តី! នេះគឺជាបទបង្ហាញណែនាំអំពី {data.title}។ {data.summary[:200]}"
-                if is_km
-                else f"Welcome! This is an overview of {data.title}. {data.summary[:200]}"
-            ),
+            narration=first_narration,
             screenshot_path=data.screenshots[0] if data.screenshots else None,
         )
     )
@@ -142,4 +162,6 @@ def build_presentation_plan(data: ExtractedProjectData, language: str = "km") ->
         key_files=data.key_files,
         slides=slides,
         language=language,
+        company_name=company_name,
+        role_name=role_name,
     )

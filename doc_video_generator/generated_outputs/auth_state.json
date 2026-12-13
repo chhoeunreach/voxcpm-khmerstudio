@@ -1,0 +1,43 @@
+{
+  "cookies": [
+    {
+      "name": "XSRF-TOKEN",
+      "value": "eyJpdiI6IlFNbWpieXZ6MWN5OU1NYjVUQXp2eGc9PSIsInZhbHVlIjoiK1JPYUszNVJ1by9mYWtLNmtDTGF4Z2xlSHZuTEJIYURvRXIwQUk4Sk9NUTBSTEZRblprVWM1dElkMXJ3amlicU5nUkcyVjJKR1Z1bjI0ZW5KdjErdnFGZzFFbG42MVF1cHZtLzhFU1loV08vQUVwcUkxNWgxaVRkU3dvQ1p1N0EiLCJtYWMiOiIyOGQ4ZTQ1ZTZiM2VlNzExZjBlN2NhNWE2OTViODI5YmIxMzc0NDg5MTdhNDYwMzU2YzliYzYwYzA3MGUwYzNmIiwidGFnIjoiIn0%3D",
+      "domain": "127.0.0.1",
+      "path": "/",
+      "expires": 1797158985.391309,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "ultimate_pos_session",
+      "value": "eyJpdiI6IjZhZHJsbFdoNUFORWtBSzhQMGNRY3c9PSIsInZhbHVlIjoiWFBHWFd6SkhvTjU0cFdhUzFQY3M1QXJPZmtURTY0Q1dkakphRHE5TUo0UXRqajVRM0ptMzUybzhRb2NXR1ZPSUxLcUhMOURYYWtCdlBuQzNZdEpCQnVybm9vUUwvazhKWEJtODQ4RElsNnZ3MDR2YkJEQi9OenJDcTJWOGNhQk4iLCJtYWMiOiIxMTliZWM4YTQxZTEyYjUzMTM0YjExMDhmMGJjNTAwYmZmZjUxZDYzYTljZDgyNDZhYmU0YzkyNGRiYzM1ZmUyIiwidGFnIjoiIn0%3D",
+      "domain": "127.0.0.1",
+      "path": "/",
+      "expires": 1797158985.391379,
+      "httpOnly": true,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:8000",
+      "localStorage": [
+        {
+          "name": "tour_current_step",
+          "value": "0"
+        },
+        {
+          "name": "tour_end",
+          "value": "yes"
+        },
+        {
+          "name": "upos_app_tour_shown",
+          "value": "true"
+        }
+      ]
+    }
+  ]
+}

@@ -161,6 +161,37 @@ def extract_from_directory(dir_path: str, max_files: int = 200) -> ExtractedProj
         top_dirs = sorted({p.split(os.sep)[0] for p in file_list if os.sep in p})
         features = [f"Module: {d}" for d in top_dirs[:8]]
 
+    # Discover real routes / pages / business modules from code files
+    import re
+    route_hits: dict[str, list[str]] = {}
+    route_pattern = re.compile(
+        r"""(?:@(?:app|router)\.(?:get|post|put|delete)|Route::(?:get|post)|path\s*:\s*|href\s*=\s*)['"](/[a-zA-Z0-9_\-/]+)['"]"""
+    )
+    for rel_path in file_list[:120]:
+        fpath = root / rel_path
+        if fpath.suffix.lower() not in {".py", ".js", ".ts", ".tsx", ".jsx", ".php", ".vue", ".html"}:
+            continue
+        try:
+            text = fpath.read_text(encoding="utf-8", errors="ignore")[:8000]
+        except Exception:
+            continue
+        for match in route_pattern.findall(text):
+            seg = match.strip("/").split("/")[0]
+            if seg and seg not in {"api", "static", "assets", "css", "js"}:
+                route_hits.setdefault(seg, []).append(f"{match} ({rel_path})")
+
+    for seg, hits in list(route_hits.items())[:10]:
+        label = f"Feature / Module: {seg}"
+        if label not in features:
+            features.append(label)
+        sections.append(
+            ExtractedSection(
+                title=label,
+                content="Detected routes/endpoints:\n" + "\n".join(f"- {h}" for h in dict.fromkeys(hits[:6])),
+                source=seg,
+            )
+        )
+
     title = package_info.get("name") or root.name
     summary = (
         package_info.get("description")
@@ -181,7 +212,14 @@ def extract_from_directory(dir_path: str, max_files: int = 200) -> ExtractedProj
     )
 
 
-def extract_from_url(url: str, output_dir: str, max_pages: int = 3) -> ExtractedProjectData:
+def extract_from_url(
+    url: str,
+    output_dir: str,
+    max_pages: int = 15,
+    interactive_login: bool = False,
+    wait_for_login_fn=None,
+    auth_state_path: Optional[str] = None,
+) -> ExtractedProjectData:
     """Load a local or public URL using Playwright, capture real screenshots and DOM content."""
     from playwright.sync_api import sync_playwright
 
@@ -200,17 +238,56 @@ def extract_from_url(url: str, output_dir: str, max_pages: int = 3) -> Extracted
     summary = ""
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": 1280, "height": 720})
+        browser = p.chromium.launch(headless=not interactive_login)
+        context_kwargs = {"viewport": {"width": 1280, "height": 720}}
+        if auth_state_path and Path(auth_state_path).exists() and not interactive_login:
+            context_kwargs["storage_state"] = auth_state_path
+        if interactive_login:
+            rec_dir = out_path / "live_recording"
+            rec_dir.mkdir(parents=True, exist_ok=True)
+            context_kwargs["record_video_dir"] = str(rec_dir)
+            context_kwargs["record_video_size"] = {"width": 1280, "height": 720}
+        context = browser.new_context(**context_kwargs)
         page = context.new_page()
 
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_timeout(1500)
+        if interactive_login:
+            if wait_for_login_fn is not None:
+                wait_for_login_fn()
+            else:
+                page.wait_for_timeout(45000)
+            if auth_state_path:
+                Path(auth_state_path).parent.mkdir(parents=True, exist_ok=True)
+                context.storage_state(path=auth_state_path)
+        else:
+            page.wait_for_timeout(1500)
 
         page_title = page.title() or parsed.netloc or url
         shot_main = str(out_path / "screen_1_home.png")
         page.screenshot(path=shot_main, full_page=False)
         screenshots.append(shot_main)
+
+        # Detect real web frameworks & technologies from DOM/HTML
+        detected_tech = ["Web Application", parsed.scheme.upper()]
+        html_sample = page.content()[:25000].lower()
+        if "csrf-token" in html_sample or "laravel" in html_sample or "livewire" in html_sample:
+            detected_tech.append("Laravel (PHP)")
+        if "livewire" in html_sample:
+            detected_tech.append("Livewire")
+        if "__next_data__" in html_sample or "_next/static" in html_sample:
+            detected_tech.append("Next.js (React)")
+        elif "react" in html_sample or "data-reactroot" in html_sample:
+            detected_tech.append("React")
+        if "nuxt" in html_sample or "__nuxt" in html_sample:
+            detected_tech.append("Nuxt.js (Vue)")
+        elif "vue" in html_sample or "v-bind" in html_sample:
+            detected_tech.append("Vue.js")
+        if "tailwind" in html_sample:
+            detected_tech.append("Tailwind CSS")
+        if "bootstrap" in html_sample:
+            detected_tech.append("Bootstrap")
+        if "jquery" in html_sample:
+            detected_tech.append("jQuery")
 
         # Extract real visible text & headings
         headings = page.eval_on_selector_all(
@@ -244,17 +321,28 @@ def extract_from_url(url: str, output_dir: str, max_pages: int = 3) -> Extracted
                 )
             )
 
-        # Optionally visit up to (max_pages - 1) internal links
-        internal_hrefs = page.eval_on_selector_all(
+        # Prioritize sidebar / navigation menu links so all modules are discovered
+        nav_hrefs = page.eval_on_selector_all(
+            "nav a[href], aside a[href], .sidebar a[href], .main-sidebar a[href], [role='navigation'] a[href]",
+            """els => els.map(e => ({href: e.href, text: (e.innerText || '').trim()}))
+                .filter(x => x.href && x.href.startsWith(window.location.origin) && x.href !== window.location.href)""",
+        )
+        for item in nav_hrefs:
+            if item["text"] and len(item["text"]) < 50:
+                features.append(item["text"])
+
+        other_hrefs = page.eval_on_selector_all(
             "a[href]",
             """els => els.map(e => e.href).filter(h => h && h.startsWith(window.location.origin) && h !== window.location.href)""",
         )
+        internal_hrefs = [x["href"] for x in nav_hrefs] + other_hrefs
         visited = {url}
         idx = 2
         for href in dict.fromkeys(internal_hrefs):
             if idx > max_pages:
                 break
-            if href in visited:
+            low = href.lower()
+            if href in visited or any(k in low for k in ("logout", "signout", "sign-out", "delete", "destroy")):
                 continue
             visited.add(href)
             try:
@@ -284,7 +372,7 @@ def extract_from_url(url: str, output_dir: str, max_pages: int = 3) -> Extracted
         source_value=url,
         title=page_title,
         summary=summary or f"Web application at {url}",
-        tech_stack=["Web Application", parsed.scheme.upper()],
+        tech_stack=list(dict.fromkeys(detected_tech)),
         key_files=[],
         features=list(dict.fromkeys(features))[:10],
         sections=sections,

@@ -61,6 +61,7 @@
           <button id="btnAiStudio" class="menu-item"><span>🤖 Script / Characters / Voices</span><span class="menu-badge">P0</span></button>
           <button id="btnAiVideo" class="menu-item"><span>✍ Text → Video</span></button>
           <button id="btnDocVideo" class="menu-item"><span>📄 Document → Video</span></button>
+          <button id="btnAutoDocPptVideo" class="menu-item"><span>📊 Project/URL → Word, PPT & Video</span><span class="menu-badge">New</span></button>
           <button id="btnTranslate" class="menu-item"><span>🌐 Translate / Dub Video</span></button>
           <div class="menu-sep"></div>
           <button id="btnHighlights" class="menu-item"><span>✂ Auto Highlights</span></button>
@@ -99,6 +100,8 @@
   </div>
   <div class="topbar-right">
     <button id="voiceProgChip" class="voice-prog-chip hidden" title="បង្ហាញ/លាក់ ស្ថានភាពបង្កើតសំឡេង">🎙 <span id="voiceProgChipText">0%</span></button>
+    <button id="btnAutoDocPptVideoTop" onclick="document.getElementById('autoDocPptVideoModal').style.display='flex'" class="topbar-quick" title="Project/URL → Word, PPT & Video" style="margin-right:6px;">📊 Doc/PPT/Video</button>
+    <button id="btnFullscreen" class="topbar-quick" title="Fullscreen (Desktop View)" style="margin-right:6px;">⛶ Fullscreen</button>
     <button id="btnQuickExport" class="primary topbar-quick" title="Export (Ctrl+E)">⬆ Export</button>
   </div>
 </header>
@@ -112,6 +115,7 @@
       <button data-tab="voice">🎙 សំឡេង AI</button>
       <button data-tab="trans">⇄ Transition</button>
       <button data-tab="looks">🎨 Looks</button>
+      <button data-tab="docgen" id="tabDocGenBtn" onclick="document.getElementById('autoDocPptVideoModal').style.display='flex'">📊 Doc/PPT/Video</button>
     </nav>
     <div class="tab-body" data-pane="media">
       <div class="row">
@@ -370,6 +374,317 @@
     const pid = (typeof S !== 'undefined' && S.pid) ? S.pid : '';
     location.href = '/ai-studio' + (pid ? '?project=' + encodeURIComponent(pid) : '');
   });
+</script>
+
+<!-- Full-Screen Workspace: Project / URL -> Word, PowerPoint & Video -->
+<div id="autoDocPptVideoModal" style="display:none;position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9999;align-items:center;justify-content:center;padding:16px;">
+  <div style="background:#1e293b;color:#f8fafc;width:96vw;max-width:1380px;height:90vh;border-radius:14px;padding:24px;box-shadow:0 16px 48px rgba(0,0,0,0.6);border:1px solid #334155;display:flex;flex-direction:column;overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #334155;">
+      <h3 style="margin:0;font-size:20px;">📊 Project / URL → Word, PPT & Video Workspace</h3>
+      <button id="closeAutoDocPptVideo" type="button" style="background:#334155;border:none;color:#f8fafc;font-size:16px;padding:6px 12px;border-radius:6px;cursor:pointer;">✕ បិទ</button>
+    </div>
+    <div style="display:flex;gap:24px;flex:1;overflow:hidden;">
+      <form id="autoDocPptVideoForm" style="width:420px;min-width:360px;overflow-y:auto;padding-right:8px;">
+      <label style="display:block;font-size:13px;margin-bottom:4px;">ប្រភេទប្រភព (Source Type)</label>
+      <select name="source_type" style="width:100%;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:12px;">
+        <option value="auto">Auto Detect (Directory ឬ URL)</option>
+        <option value="directory">Local Project Directory</option>
+        <option value="url">URL (Local ឬ Public)</option>
+      </select>
+      <label style="display:block;font-size:13px;margin-bottom:4px;">ទីតាំង Directory ឬ URL</label>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" id="autoDocPptVideoSource" name="source" required placeholder="ឧ. C:\my-project ឬ http://localhost:3000 ឬ https://example.com" style="flex:1;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;box-sizing:border-box;" />
+        <button id="browseDirAutoDocPptVideoBtn" type="button" style="padding:8px 12px;border-radius:6px;background:#334155;color:#fff;border:1px solid #475569;cursor:pointer;white-space:nowrap;">📁 Browse</button>
+      </div>
+      <label style="display:block;font-size:13px;margin-bottom:4px;">ភាសា (Language)</label>
+      <select name="language" style="width:100%;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:10px;">
+        <option value="km">ភាសាខ្មែរ (Khmer)</option>
+        <option value="en">English</option>
+      </select>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <input type="text" name="company_name" placeholder="ឈ្មោះក្រុមហ៊ុន / Brand (Optional)" style="flex:1;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;box-sizing:border-box;" />
+        <select name="role_name" style="flex:1;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;">
+          <option value="Admin">តួនាទី: Admin</option>
+          <option value="Staff / Cashier">តួនាទី: Staff / Cashier</option>
+          <option value="Manager">តួនាទី: Manager</option>
+          <option value="Customer / User">តួនាទី: Customer / User</option>
+        </select>
+      </div>
+      <label style="display:block;font-size:13px;margin-bottom:4px;">ប្រភេទឯកសារដែលចង់បង្កើត (Output Format)</label>
+      <select id="autoDocPptVideoOutputFormat" style="width:100%;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:10px;">
+        <option value="word">📄 Word (.docx) តែប៉ុណ្ណោះ</option>
+        <option value="ppt">📊 PowerPoint (.pptx) តែប៉ុណ្ណោះ</option>
+        <option value="video">🎬 Video (.mp4) តែប៉ុណ្ណោះ</option>
+        <option value="all">📦 ទាំងអស់ (Word + PPT + Video)</option>
+      </select>
+      <div style="margin-bottom:14px;font-size:13px;color:#cbd5e1;">
+        <label><input type="checkbox" name="interactive_login" /> 🔐 ត្រូវការ Login (បើក Browser ឱ្យ Login ផ្ទាល់ + Record Screen)</label>
+      </div>
+      <button id="analyzeAutoDocPptVideoBtn" type="button" style="width:100%;padding:10px;border:none;border-radius:8px;background:#0284c7;color:#fff;font-weight:600;cursor:pointer;margin-bottom:10px;">🔍 វិភាគប្រព័ន្ធជាមុន (Analyze Features)</button>
+      <div id="autoDocPptVideoFeaturesBox" style="display:none;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin-bottom:12px;max-height:180px;overflow-y:auto;font-size:13px;"></div>
+      <label style="display:block;font-size:13px;margin-bottom:4px;">រចនាប័ទ្មឯកសារ / Template</label>
+      <select name="template_style" style="width:100%;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;margin-bottom:10px;">
+        <option value="tutorial">📘 ណែនាំ (Tutorial / User Guide)</option>
+        <option value="presentation">📊 បទបង្ហាញ (Presentation)</option>
+        <option value="report">📑 រាយការណ៍ (Formal Report)</option>
+        <option value="entertainment">🎉 កំសាន្ត (Entertainment)</option>
+        <option value="comedy">😄 កំប្លែង (Comedy / Fun)</option>
+      </select>
+      <label style="display:block;font-size:13px;margin-bottom:4px;">សំឡេង AI (AI Voice)</label>
+      <div style="display:flex;gap:8px;margin-bottom:12px;">
+        <select name="voice" style="flex:1;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;">
+          <option value="km-KH-SreymomNeural">🇰🇭 ខ្មែរ - ស្រីមុំ (Female)</option>
+          <option value="km-KH-PisethNeural">🇰🇭 ខ្មែរ - ពិសិដ្ឋ (Male)</option>
+          <option value="en-US-AriaNeural">🇺🇸 English - Aria (Female)</option>
+          <option value="en-US-GuyNeural">🇺🇸 English - Guy (Male)</option>
+        </select>
+        <select name="voice_mode" style="flex:1;padding:8px;border-radius:6px;background:#0f172a;color:#fff;border:1px solid #475569;">
+          <option value="single">☝ អ្នកអានតែមួយ (Single)</option>
+          <option value="multi">✋ អ្នកអានច្រើន (Multi-Speaker)</option>
+        </select>
+      </div>
+      <button id="runAutoDocPptVideoBtn" type="button" style="width:100%;padding:10px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;">⚡ ចាប់ផ្តើមបង្កើតឯកសារ (Generate)</button>
+    </form>
+    <div style="flex:1;display:flex;flex-direction:column;gap:12px;overflow-y:auto;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:18px;">
+      <div id="autoDocPptVideoStatus" style="font-size:14px;color:#94a3b8;">លទ្ធផលវិភាគ មុខងារ និង Video Preview នឹងបង្ហាញនៅទីនេះ...</div>
+      <div id="autoDocPptVideoFeaturesBox" style="display:none;font-size:14px;"></div>
+    </div>
+    </div>
+  </div>
+</div>
+<script>
+  (function() {
+    const modal = document.getElementById('autoDocPptVideoModal');
+    const openBtn = document.getElementById('btnAutoDocPptVideo');
+    const closeBtn = document.getElementById('closeAutoDocPptVideo');
+    const form = document.getElementById('autoDocPptVideoForm');
+    const statusEl = document.getElementById('autoDocPptVideoStatus');
+    const submitBtn = document.getElementById('runAutoDocPptVideoBtn');
+    const analyzeBtn = document.getElementById('analyzeAutoDocPptVideoBtn');
+    const featuresBox = document.getElementById('autoDocPptVideoFeaturesBox');
+    const browseBtn = document.getElementById('browseDirAutoDocPptVideoBtn');
+    const sourceInput = document.getElementById('autoDocPptVideoSource');
+
+    browseBtn?.addEventListener('click', async () => {
+      browseBtn.disabled = true;
+      try {
+        const res = await fetch('/api/auto-doc-ppt-video/browse-dir');
+        const data = await res.json();
+        if (data.path && sourceInput) {
+          sourceInput.value = data.path;
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        browseBtn.disabled = false;
+      }
+    });
+
+    openBtn?.addEventListener('click', async () => {
+      modal.style.display = 'flex';
+      const voiceSel = form?.querySelector('select[name="voice"]');
+      if (voiceSel && !voiceSel.dataset.loadedClones) {
+        voiceSel.dataset.loadedClones = '1';
+        try {
+          const vRes = await fetch('/api/auto-doc-ppt-video/voices');
+          const vData = await vRes.json();
+          (vData.cloned || []).forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v.id;
+            opt.textContent = v.name;
+            voiceSel.appendChild(opt);
+          });
+        } catch (e) {}
+      }
+    });
+    closeBtn?.addEventListener('click', () => { modal.style.display = 'none'; });
+
+    const openTopBtn = document.getElementById('btnAutoDocPptVideoTop');
+    openTopBtn?.addEventListener('click', () => openBtn?.click());
+    document.getElementById('tabDocGenBtn')?.addEventListener('click', () => openBtn?.click());
+    fsBtn?.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (fsBtn) {
+        fsBtn.textContent = document.fullscreenElement ? '🗗 Exit Fullscreen' : '⛶ Fullscreen';
+      }
+    });
+
+    analyzeBtn?.addEventListener('click', async () => {
+      const srcVal = (sourceInput?.value || '').trim();
+      if (!srcVal) {
+        statusEl.innerHTML = '<div style="color:#f87171;">⚠️ សូមបញ្ចូលទីតាំង Directory ឬ URL ជាមុនសិន!</div>';
+        return;
+      }
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = 'កំពុងវិភាគ...';
+      statusEl.innerHTML = '<div style="color:#38bdf8;">កំពុងចាប់ផ្តើមវិភាគ...</div>';
+      featuresBox.style.display = 'none';
+      try {
+        const res = await fetch('/api/auto-doc-ppt-video/analyze', { method: 'POST', body: new FormData(form) });
+        const startData = await res.json();
+        if (!res.ok) {
+          statusEl.innerHTML = `<div style="color:#f87171;">មានបញ្ហា: ${startData.detail || 'Error'}</div>`;
+          analyzeBtn.disabled = false;
+          analyzeBtn.textContent = '🔍 វិភាគប្រព័ន្ធជាមុន (Analyze Features)';
+          return;
+        }
+        const jobId = startData.job_id;
+        const timer = setInterval(async () => {
+          try {
+            const sRes = await fetch(`/api/auto-doc-ppt-video/status/${jobId}`);
+            const sData = await sRes.json();
+            if (!sRes.ok) {
+              clearInterval(timer);
+              analyzeBtn.disabled = false;
+              analyzeBtn.textContent = '🔍 វិភាគប្រព័ន្ធជាមុន (Analyze Features)';
+              statusEl.innerHTML = `<div style="color:#f87171;">មានបញ្ហា: ${sData.detail || 'Job not found'}</div>`;
+              return;
+            }
+            const pct = sData.progress ?? 0;
+            let html = `<div style="margin-bottom:6px;display:flex;justify-content:space-between;font-size:13px;color:#38bdf8;"><span>${sData.status || 'កំពុងវិភាគ...'}</span><span><b>${pct}%</b></span></div>
+              <div style="width:100%;height:8px;background:#0f172a;border-radius:999px;overflow:hidden;margin-bottom:8px;"><div style="width:${pct}%;height:100%;background:#38bdf8;transition:width .3s;"></div></div>`;
+            if (sData.waiting_login) {
+              html += `<button id="confirmAnalyzeLoginBtn" type="button" style="width:100%;padding:10px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-weight:600;cursor:pointer;margin-bottom:8px;">✅ ខ្ញុំបាន Login រួចហើយ — បន្តវិភាគ</button>`;
+            }
+            if (sData.done) {
+              clearInterval(timer);
+              analyzeBtn.disabled = false;
+              analyzeBtn.textContent = '🔍 វិភាគប្រព័ន្ធជាមុន (Analyze Features)';
+              if (sData.error) {
+                html = `<div style="color:#f87171;">មានបញ្ហា: ${sData.error}</div>`;
+              } else if (sData.analysis) {
+                const data = sData.analysis;
+                let fHtml = `<div style="margin-bottom:8px;color:#38bdf8;"><b>${data.title}</b> (${data.tech_stack.join(', ') || data.source_type})</div>`;
+                fHtml += `<div style="margin-bottom:6px;color:#cbd5e1;">ជ្រើសរើសមុខងារ/ផ្នែកដែលចង់បង្កើតជាឯកសារ៖</div>`;
+                data.sections.forEach(s => {
+                  fHtml += `<label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer;">
+                    <input type="checkbox" class="sec-chk" value="${s.index}" checked />
+                    <span><b>${s.title}</b><br/><small style="color:#94a3b8;">${s.preview}</small></span>
+                  </label>`;
+                });
+                featuresBox.innerHTML = fHtml;
+                featuresBox.style.display = 'block';
+                html = `<div style="color:#4ade80;">✅ វិភាគរួចរាល់! សូមជ្រើសរើសមុខងារខាងលើ រួចចុច Generate។</div>`;
+              }
+            }
+            statusEl.innerHTML = html;
+            document.getElementById('confirmAnalyzeLoginBtn')?.addEventListener('click', async () => {
+              await fetch(`/api/auto-doc-ppt-video/confirm-login/${jobId}`, { method: 'POST' });
+            });
+          } catch (pollErr) {
+            console.error(pollErr);
+          }
+        }, 1000);
+      } catch (err) {
+        statusEl.innerHTML = `<div style="color:#f87171;">Error: ${err.message}</div>`;
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = '🔍 វិភាគប្រព័ន្ធជាមុន (Analyze Features)';
+      }
+    });
+
+    submitBtn?.addEventListener('click', async () => {
+      const srcVal = (sourceInput?.value || '').trim();
+      if (!srcVal) {
+        statusEl.innerHTML = '<div style="color:#f87171;">⚠️ សូមបញ្ចូលទីតាំង Directory ឬ URL ជាមុនសិន!</div>';
+        return;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'កំពុងដំណើរការ... សូមរង់ចាំ';
+      statusEl.innerHTML = '<div style="color:#38bdf8;">កំពុងចាប់ផ្តើម...</div>';
+      try {
+        const fd = new FormData(form);
+        const outFmt = document.getElementById('autoDocPptVideoOutputFormat')?.value || 'word';
+        fd.set('make_word', (outFmt === 'word' || outFmt === 'all') ? 'true' : 'false');
+        fd.set('make_ppt', (outFmt === 'ppt' || outFmt === 'all') ? 'true' : 'false');
+        fd.set('make_video', (outFmt === 'video' || outFmt === 'all') ? 'true' : 'false');
+        const checked = Array.from(document.querySelectorAll('.sec-chk:checked')).map(el => Number(el.value));
+        if (checked.length > 0) {
+          fd.append('selected_sections', JSON.stringify(checked));
+        }
+        const res = await fetch('/api/auto-doc-ppt-video/generate', { method: 'POST', body: fd });
+        const startData = await res.json();
+        if (!res.ok) {
+          statusEl.innerHTML = `<div style="color:#f87171;">មានបញ្ហា: ${startData.detail || 'Error'}</div>`;
+          submitBtn.disabled = false;
+          submitBtn.textContent = '⚡ ចាប់ផ្តើមបង្កើតឯកសារ (Generate)';
+          return;
+        }
+
+        const jobId = startData.job_id;
+        const timer = setInterval(async () => {
+          try {
+            const sRes = await fetch(`/api/auto-doc-ppt-video/status/${jobId}`);
+            const sData = await sRes.json();
+            if (!sRes.ok) {
+              clearInterval(timer);
+              submitBtn.disabled = false;
+              submitBtn.textContent = '⚡ ចាប់ផ្តើមបង្កើតឯកសារ (Generate)';
+              statusEl.innerHTML = `<div style="color:#f87171;">មានបញ្ហា: ${sData.detail || 'Job not found'}</div>`;
+              return;
+            }
+            const pct = sData.progress ?? 0;
+            let html = `<div style="margin-bottom:6px;display:flex;justify-content:space-between;font-size:13px;color:#38bdf8;"><span>${sData.status || 'កំពុងដំណើរការ...'}</span><span><b>${pct}%</b></span></div>
+              <div style="width:100%;height:8px;background:#0f172a;border-radius:999px;overflow:hidden;margin-bottom:8px;"><div style="width:${pct}%;height:100%;background:#38bdf8;transition:width .3s;"></div></div>`;
+            if (sData.waiting_login) {
+              html += `<button id="confirmLoginBtn" type="button" style="width:100%;padding:10px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-weight:600;cursor:pointer;margin-bottom:8px;">✅ ខ្ញុំបាន Login រួចហើយ — បន្តដំណើរការ</button>`;
+            }
+            if (sData.done) {
+              clearInterval(timer);
+              submitBtn.disabled = false;
+              submitBtn.textContent = '⚡ ចាប់ផ្តើមបង្កើតឯកសារ (Generate)';
+              if (sData.error) {
+                html = `<div style="color:#f87171;">មានបញ្ហា: ${sData.error}</div>`;
+              } else {
+                const links = Object.entries(sData.downloads).map(([k, u]) =>
+                  `<a href="${u}" target="_blank" style="display:inline-block;margin:6px 8px 0 0;padding:6px 12px;background:#10b981;color:#fff;border-radius:6px;text-decoration:none;">ទាញយក ${k.toUpperCase()}</a>`
+                ).join('');
+                const vidPreview = sData.downloads.video
+                  ? `<div style="margin-top:10px;"><video src="${sData.downloads.video}" controls style="width:100%;max-height:240px;border-radius:8px;background:#000;"></video></div>
+                     <button id="importToTimelineBtn" type="button" style="margin-top:10px;width:100%;padding:10px;border:none;border-radius:8px;background:#7c3aed;color:#fff;font-weight:600;cursor:pointer;">🎬 បញ្ជូនចូល Workspace Timeline (Import to Timeline)</button>`
+                  : '';
+                html = `<div style="color:#4ade80;">បានបង្កើតជោគជ័យសម្រាប់: <b>${sData.title}</b></div><div>${links}</div>${vidPreview}`;
+              }
+            }
+            statusEl.innerHTML = html;
+            document.getElementById('importToTimelineBtn')?.addEventListener('click', async () => {
+              const btn = document.getElementById('importToTimelineBtn');
+              if (btn) { btn.disabled = true; btn.textContent = 'កំពុងបញ្ជូនចូល Timeline...'; }
+              try {
+                const vRes = await fetch(sData.downloads.video);
+                const blob = await vRes.blob();
+                const file = new File([blob], 'tutorial.mp4', { type: 'video/mp4' });
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                const fi = document.getElementById('fileInput');
+                if (fi) {
+                  fi.files = dt.files;
+                  fi.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                modal.style.display = 'none';
+              } catch (e) {
+                alert('Import error: ' + e.message);
+              }
+            });
+            document.getElementById('confirmLoginBtn')?.addEventListener('click', async () => {
+              await fetch(`/api/auto-doc-ppt-video/confirm-login/${jobId}`, { method: 'POST' });
+            });
+          } catch (pollErr) {
+            console.error(pollErr);
+          }
+        }, 1000);
+      } catch (err) {
+        statusEl.innerHTML = `<div style="color:#f87171;">Error: ${err.message}</div>`;
+        submitBtn.disabled = false;
+        submitBtn.textContent = '⚡ ចាប់ផ្តើមបង្កើតឯកសារ (Generate)';
+      }
+    });
+  })();
 </script>
 </body>
 </html>
