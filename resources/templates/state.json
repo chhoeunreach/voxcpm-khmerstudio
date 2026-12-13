@@ -1,0 +1,18 @@
+{
+ "favorites": [],
+ "recent": [
+  "season.mega_sale",
+  "trend.photo_dump",
+  "comedy.meme_video",
+  "comedy.funny_moments",
+  "memories.childhood_memories"
+ ],
+ "uses": {
+  "memories.childhood_memories": 1,
+  "comedy.funny_moments": 1,
+  "comedy.meme_video": 1,
+  "trend.photo_dump": 1,
+  "season.mega_sale": 2
+ },
+ "preview_pid": "20261210_154524_8093"
+}

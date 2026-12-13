@@ -1,0 +1,6 @@
+khmerdict.txt — Khmer word list from ICU (International Components for Unicode)
+Source: https://github.com/unicode-org/icu/blob/main/icu4c/source/data/brkitr/dictionaries/khmerdict.txt
+Copyright (C) 2016 and later: Unicode, Inc. and others.
+Copyright (c) 2011-2015 International Business Machines Corporation and others.
+License: Unicode License (UNICODE-3.0) — https://www.unicode.org/copyright.html
+Free to use, copy, modify and redistribute, provided this copyright and permission notice is kept.

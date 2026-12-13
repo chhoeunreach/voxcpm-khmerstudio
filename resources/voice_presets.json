@@ -1,0 +1,155 @@
+{
+  "reading": {
+    "label": "📖 អានអត្ថបទ (ទូទៅ)",
+    "style": "Clear, natural, well-paced reading voice, neutral and pleasant tone, careful pronunciation, short natural pauses at commas and full stops",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 300,
+    "sample": "ភាសាខ្មែរ គឺជាភាសាជាតិរបស់ប្រទេសកម្ពុជា។ អក្សរខ្មែរមានប្រវត្តិយូរលង់ជាងមួយពាន់ឆ្នាំ ហើយត្រូវបានប្រើប្រាស់ក្នុងសិលាចារឹក ក្រាំង និងសៀវភៅជាច្រើន។ ការថែរក្សា និងលើកស្ទួយភាសាខ្មែរ គឺជាកាតព្វកិច្ចរបស់យើងទាំងអស់គ្នា។",
+    "popular": true
+  },
+  "news_anchor": {
+    "label": "📰 អានព័ត៌មាន (News)",
+    "style": "Clear, confident, articulate broadcast narrator, medium-steady pace, neutral studio tone",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 250,
+    "sample": "សូមស្វាគមន៍មកកាន់ព្រឹត្តិបត្រព័ត៌មានប្រចាំថ្ងៃ។ នៅព្រឹកថ្ងៃនេះ អាជ្ញាធរខេត្តបានបើកការដ្ឋានសាងសង់ផ្លូវថ្មីមួយខ្សែ ប្រវែងដប់ពីរគីឡូម៉ែត្រ ដើម្បីភ្ជាប់ភូមិជនបទទៅកាន់ទីប្រជុំជន។ គម្រោងនេះ រំពឹងថានឹងបញ្ចប់ក្នុងរយៈពេលប្រាំបីខែខាងមុខ។",
+    "popular": true
+  },
+  "notice": {
+    "label": "📢 លិខិតជូនដំណឹង",
+    "style": "Formal, polite, clear public announcement voice, calm and steady measured pace, respectful official tone, distinct pauses between items",
+    "cfg_value": 2.1,
+    "inference_timesteps": 12,
+    "pause_ms": 450,
+    "sample": "សេចក្ដីជូនដំណឹង។ រដ្ឋបាលឃុំ សូមជម្រាបជូនដល់បងប្អូនប្រជាពលរដ្ឋទាំងអស់ឱ្យបានជ្រាបថា នៅថ្ងៃសៅរ៍ ទីដប់បួន ខែធ្នូ ខាងមុខនេះ នឹងមានការចុះបញ្ជីអត្តសញ្ញាណប័ណ្ណ នៅសាលាឃុំ ចាប់ពីម៉ោងប្រាំពីរព្រឹក ដល់ម៉ោងប្រាំល្ងាច។ សូមបងប្អូនយកសៀវភៅគ្រួសារមកជាមួយ។ សូមអរគុណ។",
+    "popular": false
+  },
+  "warning": {
+    "label": "⚠️ លិខិតព្រមាន",
+    "style": "Serious, firm, authoritative official voice, stern but controlled, slow deliberate pace, strong emphasis on key words, no warmth",
+    "cfg_value": 2.3,
+    "inference_timesteps": 12,
+    "pause_ms": 500,
+    "sample": "លិខិតព្រមាន។ យោងតាមការត្រួតពិនិត្យ យើងខ្ញុំបានរកឃើញថា លោកអ្នកបានរំលោភលើបទបញ្ជាផ្ទៃក្នុង ច្រើនលើកច្រើនសារ។ ដូច្នេះ សូមលោកអ្នកកែតម្រូវជាបន្ទាន់។ ក្នុងករណីនៅតែបន្តប្រព្រឹត្ត យើងខ្ញុំនឹងចាត់វិធានការតាមបទបញ្ញត្តិជាធរមាន ដោយគ្មានការអនុគ្រោះ។",
+    "popular": false
+  },
+  "official": {
+    "label": "🏛️ ទម្រង់ផ្លូវការ (ប្រកាស / សេចក្ដីសម្រេច)",
+    "style": "Very formal, dignified, ceremonial government spokesperson voice, slow and solemn steady pace, precise articulation, respectful and authoritative",
+    "cfg_value": 2.2,
+    "inference_timesteps": 12,
+    "pause_ms": 550,
+    "sample": "សេចក្ដីប្រកាសព័ត៌មាន។ ក្នុងគោលបំណងលើកកម្ពស់គុណភាពសេវាសាធារណៈ ស្ថាប័នយើងខ្ញុំ បានសម្រេចដាក់ឱ្យដំណើរការប្រព័ន្ធផ្ដល់សេវាតាមអនឡាញ ចាប់ពីថ្ងៃទីមួយ ខែមករា ឆ្នាំពីរពាន់ម្ភៃប្រាំពីរ តទៅ។ សេចក្ដីប្រកាសនេះ មានប្រសិទ្ធភាពចាប់ពីថ្ងៃចុះហត្ថលេខាតទៅ។",
+    "popular": false
+  },
+  "invitation": {
+    "label": "💌 លិខិតអញ្ជើញ",
+    "style": "Warm, gracious, polite and respectful formal voice, gentle steady pace, sincere welcoming tone",
+    "cfg_value": 2.1,
+    "inference_timesteps": 12,
+    "pause_ms": 400,
+    "sample": "លិខិតអញ្ជើញ។ យើងខ្ញុំមានកិត្តិយសសូមគោរពអញ្ជើញ លោក លោកស្រី អញ្ជើញចូលរួមក្នុងពិធីសម្ពោធអគារសិក្សាថ្មី ដែលនឹងប្រព្រឹត្តទៅនៅថ្ងៃអាទិត្យ ទីម្ភៃមួយ ខែធ្នូ វេលាម៉ោងប្រាំបីព្រឹក។ វត្តមានរបស់លោក លោកស្រី គឺជាកិត្តិយសដ៏ខ្ពង់ខ្ពស់សម្រាប់យើងខ្ញុំ។ សូមអរគុណ។",
+    "popular": false
+  },
+  "ceremony": {
+    "label": "🎤 ពិធីករ / សុន្ទរកថា",
+    "style": "Elegant, eloquent, resonant master of ceremonies voice, formal and respectful, expressive yet dignified, clear projection with graceful pauses",
+    "cfg_value": 2.2,
+    "inference_timesteps": 12,
+    "pause_ms": 450,
+    "sample": "សូមគោរព ភ្ញៀវកិត្តិយស និងអង្គពិធីទាំងមូលជាទីមេត្រី។ ពិធីដ៏ឧឡារិកនាពេលនេះ ត្រូវបានរៀបចំឡើងក្នុងឱកាសអបអរសាទរខួបលើកទីដប់ នៃការបង្កើតសាលារៀនរបស់យើង។ ឥឡូវនេះ សូមគោរពអញ្ជើញលោកនាយកសាលា ឡើងថ្លែងសុន្ទរកថាស្វាគមន៍។",
+    "popular": false
+  },
+  "teacher": {
+    "label": "🧑‍🏫 ពន្យល់មេរៀន (គ្រូបង្រៀន)",
+    "style": "Calm, patient, encouraging educator voice, clear pronunciation, measured pace",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 300,
+    "sample": "សួស្ដីសិស្សានុសិស្សទាំងអស់គ្នា។ ថ្ងៃនេះ យើងនឹងរៀនអំពីវដ្ដទឹក។ ទឹកហួតពីសមុទ្រ ក្លាយជាពពក ហើយធ្លាក់មកវិញជាភ្លៀង។",
+    "popular": false
+  },
+  "storyteller": {
+    "label": "📚 និទានរឿង",
+    "style": "Warm, expressive, gentle storytelling voice, natural pauses, engaging tone",
+    "cfg_value": 2.2,
+    "inference_timesteps": 12,
+    "pause_ms": 350,
+    "sample": "កាលពីព្រេងនាយ មានទន្សាយឆ្លាតមួយក្បាល រស់នៅក្នុងព្រៃដ៏ធំមួយ។ ថ្ងៃមួយ វាបានជួបក្រពើដ៏សាហាវមួយ នៅមាត់ស្ទឹង។",
+    "popular": true
+  },
+  "short_reel": {
+    "label": "⚡ វីដេអូខ្លី (Reels / TikTok)",
+    "style": "Energetic, youthful, crisp social media presenter, slightly faster upbeat pace",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 150,
+    "sample": "សួស្ដីបងប្អូន! ថ្ងៃនេះ ខ្ញុំមានគន្លឹះបីយ៉ាង ដែលជួយឱ្យអ្នកសន្សំលុយបានច្រើនជាងមុន។ តោះ មើលទាំងអស់គ្នា!",
+    "popular": false
+  },
+  "report_summary": {
+    "label": "📊 សង្ខេបរបាយការណ៍",
+    "style": "Concise, confident, professional business briefing voice, brisk but clear pace, emphasis on key figures and conclusions",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 300,
+    "sample": "សង្ខេបរបាយការណ៍ប្រចាំត្រីមាសទីបី។ ចំណូលសរុបកើនឡើងដប់ពីរភាគរយ បើធៀបនឹងត្រីមាសមុន។ ចំណាយប្រតិបត្តិការថយចុះបីភាគរយ។ ជារួម ក្រុមហ៊ុនសម្រេចបានគោលដៅចំនួនបួន ក្នុងចំណោមគោលដៅប្រាំ។",
+    "popular": false
+  },
+  "report_reading": {
+    "label": "📑 អានរបាយការណ៍ (ពេញ)",
+    "style": "Clear, formal, neutral and precise report-reading voice, steady measured pace, careful articulation of numbers, distinct pauses between sections",
+    "cfg_value": 2.1,
+    "inference_timesteps": 12,
+    "pause_ms": 450,
+    "sample": "របាយការណ៍សកម្មភាពប្រចាំខែវិច្ឆិកា។ ផ្នែកទីមួយ៖ ការអនុវត្តគម្រោង។ ក្នុងខែនេះ ក្រុមការងារបានបញ្ចប់ការសាងសង់អណ្ដូងទឹកចំនួនប្រាំមួយ នៅក្នុងភូមិចំនួនបី។ ផ្នែកទីពីរ៖ ថវិកា។ ថវិកាដែលបានចំណាយ ស្មើនឹងប៉ែតសិបភាគរយ នៃផែនការ។",
+    "popular": false
+  },
+  "documentary": {
+    "label": "🎬 ភាពយន្តឯកសារ (Documentary)",
+    "style": "Rich, calm, immersive documentary narrator voice, slow thoughtful pace, warm and captivating",
+    "cfg_value": 2.2,
+    "inference_timesteps": 12,
+    "pause_ms": 450,
+    "sample": "នៅក្នុងព្រៃដ៏ស្ងាត់ស្ងៀមនៃខេត្តមណ្ឌលគិរី ទឹកធ្លាក់បានហូរកាត់ថ្មតាំងពីរាប់ពាន់ឆ្នាំមកហើយ។ នៅទីនេះ ជីវិតធម្មជាតិនៅតែបន្តដំណើររបស់វា ដោយស្ងៀមស្ងាត់។",
+    "popular": true
+  },
+  "advertisement": {
+    "label": "🛍️ ផ្សាយពាណិជ្ជកម្ម",
+    "style": "Upbeat, persuasive, enthusiastic commercial voice, bright smiling tone, punchy rhythm",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 200,
+    "sample": "ប្រូម៉ូសិនពិសេស! ទិញមួយ ថែមមួយ សម្រាប់តែសប្ដាហ៍នេះប៉ុណ្ណោះ។ មកកាន់ហាងយើងខ្ញុំឥឡូវនេះ កុំឱ្យខកខាន!",
+    "popular": true
+  },
+  "podcast": {
+    "label": "🎧 Podcast / និយាយលេង",
+    "style": "Relaxed, conversational, friendly podcast host voice, natural casual pace, warm and personal",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 250,
+    "sample": "សួស្ដីអ្នកស្ដាប់ទាំងអស់គ្នា។ ថ្ងៃនេះ យើងមកជជែកគ្នាលេងបន្តិច អំពីរបៀបរៀបចំពេលវេលាឱ្យបានល្អ។ ខ្ញុំគិតថា រឿងនេះ ពិតជាសំខាន់ណាស់សម្រាប់យើងគ្រប់គ្នា។",
+    "popular": false
+  },
+  "meditation": {
+    "label": "🧘 សមាធិ / ស្ងប់ចិត្ត",
+    "style": "Very soft, soothing, slow and peaceful meditation guide voice, gentle breathy tone, long calm pauses",
+    "cfg_value": 2.0,
+    "inference_timesteps": 12,
+    "pause_ms": 700,
+    "sample": "សូមអង្គុយឱ្យស្រួល ហើយបិទភ្នែកថ្នមៗ។ ដកដង្ហើមចូលយឺតៗ... ហើយដកដង្ហើមចេញ។ ចូរអារម្មណ៍ឱ្យស្ងប់។",
+    "popular": false
+  },
+  "dharma_teacher": {
+    "label": "ធម៌អប់រំចិត្ត",
+    "style": "Calm Khmer Dharma teacher, gentle compassionate voice, slow mindful pacing, warm reassuring spiritual tone, clear pronunciation",
+    "cfg_value": 2.0,
+    "inference_timesteps": 10,
+    "pause_ms": 350,
+    "sample": "សូមឲ្យចិត្តរបស់យើងស្ងប់ និងភ្លឺថ្លា។ រាល់ពេលដែលយើងដកដង្ហើមចូល និងដង្ហើមចេញដោយមានសតិ យើងអាចឃើញការពិតនៃចិត្តបានច្បាស់។ ចូរអនុវត្តសេចក្តីមេត្ដា ករុណា មុទិតា និងឧបេក្ខា ក្នុងជីវិតប្រចាំថ្ងៃ ដើម្បីឲ្យចិត្តមានសុខសាន្ត និងសុខុមាលភាព។",
+    "popular": true
+  }
+}

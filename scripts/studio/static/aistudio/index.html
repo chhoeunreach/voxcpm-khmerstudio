@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Video Studio — Story · Auto Edit · Khmer Dubbing</title>
+  <link rel="stylesheet" href="/static/aistudio/style.css">
+</head>
+<body>
+  <aside id="sidebar">
+    <div class="brand">🎬 AI Video Studio<small>Story → Video · Auto Editor · Khmer Dubbing</small></div>
+    <nav id="nav">
+      <div class="group">Overview</div>
+      <a href="#dashboard" data-sec="dashboard"><span class="ico">📊</span>Dashboard</a>
+      <a href="#projects" data-sec="projects"><span class="ico">🗂</span>Projects</a>
+
+      <div class="group">Create</div>
+      <a href="#story" data-sec="story"><span class="ico">📖</span>Story → Video</a>
+      <a href="#autoedit" data-sec="autoedit"><span class="ico">✂️</span>Auto Editor</a>
+      <a href="#dubbing" data-sec="dubbing"><span class="ico">🌐</span>Translate &amp; Dub</a>
+
+      <div class="group">Production</div>
+      <a href="#script" data-sec="script"><span class="ico">✍️</span>Script</a>
+      <a href="#characters" data-sec="characters"><span class="ico">👥</span>Characters</a>
+      <a href="#voices" data-sec="voices"><span class="ico">🎙</span>Voices</a>
+      <a href="#storyboard" data-sec="storyboard"><span class="ico">🖼</span>Storyboard</a>
+      <a href="#media" data-sec="media"><span class="ico">📦</span>Media Library</a>
+      <a href="#subtitles" data-sec="subtitles"><span class="ico">💬</span>Subtitles</a>
+      <a href="#timeline" data-sec="timeline"><span class="ico">🎞</span>Timeline</a>
+      <a href="#audio" data-sec="audio"><span class="ico">🎚</span>Audio &amp; Mix</a>
+      <a href="#render" data-sec="render"><span class="ico">⬆️</span>Render</a>
+
+      <div class="group">Manage</div>
+      <a href="#history" data-sec="history"><span class="ico">🕘</span>Job History</a>
+      <a href="#providers" data-sec="providers"><span class="ico">🔌</span>AI Providers</a>
+      <a href="#settings" data-sec="settings"><span class="ico">⚙️</span>Settings</a>
+    </nav>
+    <div class="foot"><a href="/">← Back to Timeline Editor</a></div>
+  </aside>
+
+  <div id="shell">
+    <header id="topbar">
+      <select id="projectSelect" class="proj-select" title="Current project"></select>
+      <button id="btnNewProject" title="Create a new AI Studio project">＋ New</button>
+      <button id="btnRefresh" class="ghost" title="Refresh">↻</button>
+      <span class="spacer"></span>
+      <span id="providerChip" class="pill" title="Local provider status"></span>
+      <span id="jobChip" class="pill hidden" title="Running background jobs"></span>
+      <a id="editorLink" class="hidden" href="/" target="_blank" rel="noopener"><button class="primary small">Open Editor ↗</button></a>
+    </header>
+    <div id="jobbar">
+      <span id="jobText">Working…</span>
+      <div class="bar"><i id="jobProgress"></i></div>
+      <button id="jobCancel" class="small danger">Cancel</button>
+    </div>
+    <main id="main">
+      <div class="empty"><span class="big">🎬</span>Loading AI Video Studio…</div>
+    </main>
+  </div>
+
+  <div id="toasts"></div>
+  <script src="/static/aistudio/app.js"></script>
+</body>
+</html>

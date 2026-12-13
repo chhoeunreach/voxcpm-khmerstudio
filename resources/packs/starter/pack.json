@@ -1,0 +1,1397 @@
+{
+ "id": "starter",
+ "name": "Khmer Studio Starter",
+ "version": "1.0",
+ "author": "Khmer Video Studio",
+ "license": "CC0-1.0",
+ "credit": "",
+ "source": "builtin",
+ "items": [
+  {
+   "id": "ov_leak_warm",
+   "kind": "overlay",
+   "name": "Light leak warm · ពន្លឺកក់ក្តៅ",
+   "tags": [
+    "warm",
+    "memory",
+    "happy",
+    "dream"
+   ],
+   "thumb": "thumbs/ov_leak_warm.jpg",
+   "file": "overlays/leak_warm.png",
+   "blend": "normal",
+   "alpha": false,
+   "duration": 0.0
+  },
+  {
+   "id": "ov_leak_pink",
+   "kind": "overlay",
+   "name": "Light leak pink · ពន្លឺផ្កាឈូក",
+   "tags": [
+    "romantic",
+    "dream",
+    "happy"
+   ],
+   "thumb": "thumbs/ov_leak_pink.jpg",
+   "file": "overlays/leak_pink.png",
+   "blend": "normal",
+   "alpha": false,
+   "duration": 0.0
+  },
+  {
+   "id": "ov_vignette",
+   "kind": "overlay",
+   "name": "Soft vignette · គែមងងឹត",
+   "tags": [
+    "cinematic",
+    "calm",
+    "sad",
+    "dramatic"
+   ],
+   "thumb": "thumbs/ov_vignette.jpg",
+   "file": "overlays/vignette.png",
+   "blend": "normal",
+   "alpha": false,
+   "duration": 0.0
+  },
+  {
+   "id": "ov_letterbox",
+   "kind": "overlay",
+   "name": "Cinema bars 2.39:1 · របារភាពយន្ត",
+   "tags": [
+    "cinematic",
+    "dramatic"
+   ],
+   "thumb": "thumbs/ov_letterbox.jpg",
+   "file": "overlays/letterbox.png",
+   "blend": "normal",
+   "alpha": false,
+   "duration": 0.0
+  },
+  {
+   "id": "ov_gold_frame",
+   "kind": "overlay",
+   "name": "Gold frame · ស៊ុមមាស",
+   "tags": [
+    "festive",
+    "golden",
+    "elegant",
+    "khmer"
+   ],
+   "thumb": "thumbs/ov_gold_frame.jpg",
+   "file": "overlays/gold_frame.png",
+   "blend": "normal",
+   "alpha": false,
+   "duration": 0.0
+  },
+  {
+   "id": "ov_confetti",
+   "kind": "overlay",
+   "name": "Confetti · ក្រដាសពណ៌",
+   "tags": [
+    "festive",
+    "happy",
+    "energetic",
+    "celebration"
+   ],
+   "thumb": "thumbs/ov_confetti.jpg",
+   "file": "overlays/confetti.png",
+   "blend": "normal",
+   "alpha": false,
+   "duration": 0.0
+  },
+  {
+   "id": "ov_dust_scratches",
+   "kind": "overlay",
+   "name": "Old film dust · ធូលីខ្សែភាពយន្តចាស់",
+   "tags": [
+    "vintage",
+    "old",
+    "memory",
+    "film"
+   ],
+   "thumb": "thumbs/ov_dust_scratches.jpg",
+   "file": "overlays/dust_scratches.webm",
+   "blend": "normal",
+   "alpha": true,
+   "duration": 3.0,
+   "loop": true
+  },
+  {
+   "id": "ov_snow",
+   "kind": "overlay",
+   "name": "Falling snow · ព្រិលធ្លាក់",
+   "tags": [
+    "calm",
+    "winter",
+    "nature",
+    "festive"
+   ],
+   "thumb": "thumbs/ov_snow.jpg",
+   "file": "overlays/snow.webm",
+   "blend": "normal",
+   "alpha": true,
+   "duration": 4.0,
+   "loop": true
+  },
+  {
+   "id": "ov_bokeh",
+   "kind": "overlay",
+   "name": "Bokeh lights · ពន្លឺព្រិល",
+   "tags": [
+    "dream",
+    "romantic",
+    "night",
+    "calm",
+    "festive"
+   ],
+   "thumb": "thumbs/ov_bokeh.jpg",
+   "file": "overlays/bokeh.webm",
+   "blend": "normal",
+   "alpha": true,
+   "duration": 4.0,
+   "loop": true
+  },
+  {
+   "id": "ov_gold_sparkles",
+   "kind": "overlay",
+   "name": "Gold sparkles · ផ្កាយមាស",
+   "tags": [
+    "festive",
+    "happy",
+    "golden",
+    "celebration"
+   ],
+   "thumb": "thumbs/ov_gold_sparkles.jpg",
+   "file": "overlays/gold_sparkles.webm",
+   "blend": "normal",
+   "alpha": true,
+   "duration": 3.0,
+   "loop": true
+  },
+  {
+   "id": "lut_teal_orange",
+   "kind": "lut",
+   "name": "Teal & Orange · ភាពយន្ត",
+   "tags": [
+    "cinematic",
+    "dramatic",
+    "travel"
+   ],
+   "thumb": "thumbs/lut_teal_orange.jpg",
+   "file": "luts/teal_orange.cube"
+  },
+  {
+   "id": "lut_warm_film",
+   "kind": "lut",
+   "name": "Warm Film · កក់ក្តៅ",
+   "tags": [
+    "warm",
+    "memory",
+    "happy"
+   ],
+   "thumb": "thumbs/lut_warm_film.jpg",
+   "file": "luts/warm_film.cube"
+  },
+  {
+   "id": "lut_cool_blue",
+   "kind": "lut",
+   "name": "Cool Blue · ត្រជាក់",
+   "tags": [
+    "cool",
+    "calm",
+    "night",
+    "sad"
+   ],
+   "thumb": "thumbs/lut_cool_blue.jpg",
+   "file": "luts/cool_blue.cube"
+  },
+  {
+   "id": "lut_bw_contrast",
+   "kind": "lut",
+   "name": "B&W Contrast · ស-ខ្មៅ",
+   "tags": [
+    "dramatic",
+    "sad",
+    "classic"
+   ],
+   "thumb": "thumbs/lut_bw_contrast.jpg",
+   "file": "luts/bw_contrast.cube"
+  },
+  {
+   "id": "lut_faded_matte",
+   "kind": "lut",
+   "name": "Faded Matte · ស្រាល",
+   "tags": [
+    "calm",
+    "dream",
+    "soft",
+    "memory"
+   ],
+   "thumb": "thumbs/lut_faded_matte.jpg",
+   "file": "luts/faded_matte.cube"
+  },
+  {
+   "id": "lut_vintage",
+   "kind": "lut",
+   "name": "Vintage · បុរាណ",
+   "tags": [
+    "vintage",
+    "memory",
+    "old"
+   ],
+   "thumb": "thumbs/lut_vintage.jpg",
+   "file": "luts/vintage.cube"
+  },
+  {
+   "id": "lut_khmer_gold",
+   "kind": "lut",
+   "name": "Khmer Gold · មាស",
+   "tags": [
+    "warm",
+    "festive",
+    "golden",
+    "happy"
+   ],
+   "thumb": "thumbs/lut_khmer_gold.jpg",
+   "file": "luts/khmer_gold.cube"
+  },
+  {
+   "id": "lut_bleach_bypass",
+   "kind": "lut",
+   "name": "Bleach Bypass · ខ្លាំង",
+   "tags": [
+    "dramatic",
+    "action",
+    "gritty"
+   ],
+   "thumb": "thumbs/lut_bleach_bypass.jpg",
+   "file": "luts/bleach_bypass.cube"
+  },
+  {
+   "id": "lut_sunset_pink",
+   "kind": "lut",
+   "name": "Sunset Pink · ថ្ងៃលិច",
+   "tags": [
+    "romantic",
+    "warm",
+    "dream",
+    "happy"
+   ],
+   "thumb": "thumbs/lut_sunset_pink.jpg",
+   "file": "luts/sunset_pink.cube"
+  },
+  {
+   "id": "lut_fresh_green",
+   "kind": "lut",
+   "name": "Fresh Green · ស្រស់",
+   "tags": [
+    "nature",
+    "fresh",
+    "calm",
+    "happy"
+   ],
+   "thumb": "thumbs/lut_fresh_green.jpg",
+   "file": "luts/fresh_green.cube"
+  },
+  {
+   "id": "fx_zoomin",
+   "kind": "effect",
+   "name": "ពង្រីកយឺតៗ · Zoom in",
+   "tags": [
+    "calm",
+    "cinematic",
+    "news"
+   ],
+   "thumb": "thumbs/fx_zoomin.jpg",
+   "effect": {
+    "motion": "zoomin"
+   }
+  },
+  {
+   "id": "fx_zoomout",
+   "kind": "effect",
+   "name": "បង្រួមយឺតៗ · Zoom out",
+   "tags": [
+    "calm",
+    "ending",
+    "sad"
+   ],
+   "thumb": "thumbs/fx_zoomout.jpg",
+   "effect": {
+    "motion": "zoomout"
+   }
+  },
+  {
+   "id": "fx_panleft",
+   "kind": "effect",
+   "name": "រំកិលទៅឆ្វេង · Pan left",
+   "tags": [
+    "calm",
+    "travel",
+    "nature"
+   ],
+   "thumb": "thumbs/fx_panleft.jpg",
+   "effect": {
+    "motion": "panleft"
+   }
+  },
+  {
+   "id": "fx_panright",
+   "kind": "effect",
+   "name": "រំកិលទៅស្តាំ · Pan right",
+   "tags": [
+    "calm",
+    "travel",
+    "nature"
+   ],
+   "thumb": "thumbs/fx_panright.jpg",
+   "effect": {
+    "motion": "panright"
+   }
+  },
+  {
+   "id": "fx_drift",
+   "kind": "effect",
+   "name": "រសាត់ថ្នមៗ · Drift",
+   "tags": [
+    "calm",
+    "dream",
+    "memory"
+   ],
+   "thumb": "thumbs/fx_drift.jpg",
+   "effect": {
+    "motion": "drift"
+   }
+  },
+  {
+   "id": "fx_punch",
+   "kind": "effect",
+   "name": "ពង្រីកភ្លាម · Punch zoom",
+   "tags": [
+    "energetic",
+    "happy",
+    "festive"
+   ],
+   "thumb": "thumbs/fx_punch.jpg",
+   "effect": {
+    "motion": "punch"
+   }
+  },
+  {
+   "id": "fx_bounce",
+   "kind": "effect",
+   "name": "លោត · Bounce",
+   "tags": [
+    "energetic",
+    "happy",
+    "fun"
+   ],
+   "thumb": "thumbs/fx_bounce.jpg",
+   "effect": {
+    "motion": "bounce"
+   }
+  },
+  {
+   "id": "fx_shake",
+   "kind": "effect",
+   "name": "ញ័រ · Shake",
+   "tags": [
+    "energetic",
+    "action",
+    "fun"
+   ],
+   "thumb": "thumbs/fx_shake.jpg",
+   "effect": {
+    "motion": "shake"
+   }
+  },
+  {
+   "id": "fx_slam",
+   "kind": "effect",
+   "name": "បុកខ្លាំង · Slam",
+   "tags": [
+    "energetic",
+    "action",
+    "dramatic"
+   ],
+   "thumb": "thumbs/fx_slam.jpg",
+   "effect": {
+    "motion": "slam"
+   }
+  },
+  {
+   "id": "look_cinematic",
+   "kind": "effect",
+   "name": "Cinematic · ភាពយន្ត",
+   "tags": [
+    "cinematic",
+    "dramatic",
+    "travel"
+   ],
+   "thumb": "thumbs/look_cinematic.jpg",
+   "effect": {
+    "fx": {
+     "vignette": 0.35
+    },
+    "motion": "drift",
+    "lut": "lut_teal_orange",
+    "overlay": "ov_letterbox"
+   }
+  },
+  {
+   "id": "look_memory",
+   "kind": "effect",
+   "name": "Memory · អនុស្សាវរីយ៍",
+   "tags": [
+    "memory",
+    "warm",
+    "calm",
+    "happy"
+   ],
+   "thumb": "thumbs/look_memory.jpg",
+   "effect": {
+    "transition": "dissolve",
+    "fadeIn": 0.6,
+    "lut": "lut_warm_film",
+    "overlay": "ov_leak_warm"
+   }
+  },
+  {
+   "id": "look_news",
+   "kind": "effect",
+   "name": "News · ព័ត៌មាន",
+   "tags": [
+    "news",
+    "info",
+    "calm"
+   ],
+   "thumb": "thumbs/look_news.jpg",
+   "effect": {
+    "fx": {
+     "contrast": 1.05
+    },
+    "motion": "zoomin",
+    "transition": "dissolve"
+   }
+  },
+  {
+   "id": "look_party",
+   "kind": "effect",
+   "name": "Party · បុណ្យ",
+   "tags": [
+    "festive",
+    "energetic",
+    "happy"
+   ],
+   "thumb": "thumbs/look_party.jpg",
+   "effect": {
+    "fx": {
+     "saturate": 1.2
+    },
+    "motion": "punch",
+    "overlay": "ov_confetti"
+   }
+  },
+  {
+   "id": "look_old_film",
+   "kind": "effect",
+   "name": "Old film · ខ្សែភាពយន្តចាស់",
+   "tags": [
+    "vintage",
+    "memory",
+    "old"
+   ],
+   "thumb": "thumbs/look_old_film.jpg",
+   "effect": {
+    "fx": {
+     "vignette": 0.4
+    },
+    "lut": "lut_vintage",
+    "overlay": "ov_dust_scratches"
+   }
+  },
+  {
+   "id": "look_dream",
+   "kind": "effect",
+   "name": "Dream · សុបិន",
+   "tags": [
+    "dream",
+    "romantic",
+    "calm"
+   ],
+   "thumb": "thumbs/look_dream.jpg",
+   "effect": {
+    "motion": "drift",
+    "fadeIn": 0.8,
+    "lut": "lut_faded_matte",
+    "overlay": "ov_bokeh"
+   }
+  },
+  {
+   "id": "look_khmer_gold",
+   "kind": "effect",
+   "name": "Khmer Gold · មាសខ្មែរ",
+   "tags": [
+    "festive",
+    "golden",
+    "happy",
+    "khmer"
+   ],
+   "thumb": "thumbs/look_khmer_gold.jpg",
+   "effect": {
+    "motion": "zoomin",
+    "lut": "lut_khmer_gold",
+    "overlay": "ov_gold_sparkles"
+   }
+  },
+  {
+   "id": "look_winter",
+   "kind": "effect",
+   "name": "Winter · រដូវរងា",
+   "tags": [
+    "calm",
+    "winter",
+    "sad",
+    "cool"
+   ],
+   "thumb": "thumbs/look_winter.jpg",
+   "effect": {
+    "motion": "drift",
+    "lut": "lut_cool_blue",
+    "overlay": "ov_snow"
+   }
+  },
+  {
+   "id": "look_drama",
+   "kind": "effect",
+   "name": "Drama · សោកសៅ",
+   "tags": [
+    "sad",
+    "dramatic"
+   ],
+   "thumb": "thumbs/look_drama.jpg",
+   "effect": {
+    "motion": "zoomin",
+    "fadeIn": 0.5,
+    "fadeOut": 0.5,
+    "lut": "lut_bw_contrast",
+    "overlay": "ov_vignette"
+   }
+  },
+  {
+   "id": "mg_lower_third",
+   "kind": "mogrt",
+   "name": "Lower third · ឈ្មោះ និងតួនាទី",
+   "tags": [
+    "news",
+    "interview",
+    "calm",
+    "corporate"
+   ],
+   "thumb": "thumbs/mg_lower_third.jpg",
+   "dur": 5.0,
+   "fields": [
+    {
+     "key": "name",
+     "label": "ឈ្មោះ",
+     "default": "សុខ ដារ៉ា"
+    },
+    {
+     "key": "role",
+     "label": "តួនាទី",
+     "default": "អ្នកយកព័ត៌មាន"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 1,
+     "start": 0.0,
+     "dur": 5.0,
+     "text": "{{name}}",
+     "props": {
+      "font": "Kantumruy Pro",
+      "size": 60,
+      "bold": true,
+      "color": "#ffffff",
+      "box": true,
+      "boxColor": "#1f5fd6",
+      "boxOpacity": 0.95,
+      "boxPad": 18,
+      "fadeOut": 0.4
+     },
+     "xr": 0.24,
+     "yr": 0.8,
+     "kfr": {
+      "x": [
+       [
+        0.0,
+        -0.25
+       ],
+       [
+        0.45,
+        0.24
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.2,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.0556
+    },
+    {
+     "layer": 0,
+     "start": 0.15,
+     "dur": 4.85,
+     "text": "{{role}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 38,
+      "color": "#1b1b1b",
+      "box": true,
+      "boxColor": "#ffffff",
+      "boxOpacity": 0.95,
+      "boxPad": 12,
+      "fadeOut": 0.4
+     },
+     "xr": 0.22,
+     "yr": 0.885,
+     "kfr": {
+      "x": [
+       [
+        0.0,
+        -0.25
+       ],
+       [
+        0.5,
+        0.22
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.2,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.0352
+    }
+   ]
+  },
+  {
+   "id": "mg_title_pop",
+   "kind": "mogrt",
+   "name": "Big title pop · ចំណងជើងធំ",
+   "tags": [
+    "energetic",
+    "happy",
+    "title",
+    "festive"
+   ],
+   "thumb": "thumbs/mg_title_pop.jpg",
+   "dur": 4.0,
+   "fields": [
+    {
+     "key": "title",
+     "label": "ចំណងជើង",
+     "default": "ចំណងជើងធំ"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 0,
+     "start": 0.0,
+     "dur": 4.0,
+     "text": "{{title}}",
+     "props": {
+      "font": "Kantumruy Pro",
+      "size": 120,
+      "bold": true,
+      "color": "#ffffff",
+      "outline": 6,
+      "outlineColor": "#000000",
+      "shadow": true,
+      "fadeOut": 0.3
+     },
+     "xr": 0.5,
+     "yr": 0.5,
+     "kfr": {
+      "scale": [
+       [
+        0.0,
+        0.2
+       ],
+       [
+        0.25,
+        1.15
+       ],
+       [
+        0.4,
+        1.0
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.12,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.1111
+    }
+   ]
+  },
+  {
+   "id": "mg_chapter",
+   "kind": "mogrt",
+   "name": "Chapter number · ជំពូក",
+   "tags": [
+    "chapter",
+    "calm",
+    "documentary",
+    "news"
+   ],
+   "thumb": "thumbs/mg_chapter.jpg",
+   "dur": 4.0,
+   "fields": [
+    {
+     "key": "num",
+     "label": "លេខ",
+     "default": "01"
+    },
+    {
+     "key": "title",
+     "label": "ចំណងជើង",
+     "default": "ការចាប់ផ្ដើម"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 1,
+     "start": 0.0,
+     "dur": 4.0,
+     "text": "{{num}}",
+     "props": {
+      "font": "Kantumruy Pro",
+      "size": 180,
+      "bold": true,
+      "color": "#ffd34d",
+      "shadow": true,
+      "fadeOut": 0.4
+     },
+     "xr": 0.5,
+     "yr": 0.4,
+     "kfr": {
+      "scale": [
+       [
+        0.0,
+        0.6
+       ],
+       [
+        0.3,
+        1.05
+       ],
+       [
+        0.45,
+        1.0
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.2,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.1667
+    },
+    {
+     "layer": 0,
+     "start": 0.25,
+     "dur": 3.75,
+     "text": "{{title}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 64,
+      "color": "#ffffff",
+      "shadow": true,
+      "fadeOut": 0.4
+     },
+     "xr": 0.5,
+     "yr": 0.6,
+     "kfr": {
+      "y": [
+       [
+        0.0,
+        0.68
+       ],
+       [
+        0.45,
+        0.6
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.35,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.0593
+    }
+   ]
+  },
+  {
+   "id": "mg_subscribe",
+   "kind": "mogrt",
+   "name": "Subscribe · ចុចតាមដាន",
+   "tags": [
+    "energetic",
+    "cta",
+    "social",
+    "happy"
+   ],
+   "thumb": "thumbs/mg_subscribe.jpg",
+   "dur": 5.0,
+   "fields": [
+    {
+     "key": "cta",
+     "label": "ពាក្យ",
+     "default": "ចុច Subscribe"
+    },
+    {
+     "key": "channel",
+     "label": "ឆាណែល",
+     "default": "កុំភ្លេចចុចកណ្ដឹង"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 1,
+     "start": 0.0,
+     "dur": 5.0,
+     "text": "{{cta}}",
+     "props": {
+      "font": "Kantumruy Pro",
+      "size": 72,
+      "bold": true,
+      "color": "#ffffff",
+      "box": true,
+      "boxColor": "#e5302f",
+      "boxOpacity": 1,
+      "boxPad": 22,
+      "fadeOut": 0.3
+     },
+     "xr": 0.5,
+     "yr": 0.78,
+     "kfr": {
+      "scale": [
+       [
+        0.0,
+        0.3
+       ],
+       [
+        0.2,
+        1.2
+       ],
+       [
+        0.32,
+        0.95
+       ],
+       [
+        0.42,
+        1.0
+       ],
+       [
+        2.5,
+        1.0
+       ],
+       [
+        2.6,
+        1.08
+       ],
+       [
+        2.7,
+        1.0
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.1,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.0667
+    },
+    {
+     "layer": 0,
+     "start": 0.3,
+     "dur": 4.7,
+     "text": "{{channel}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 40,
+      "color": "#ffffff",
+      "outline": 3,
+      "outlineColor": "#000000",
+      "fadeOut": 0.3
+     },
+     "xr": 0.5,
+     "yr": 0.88,
+     "kfr": {
+      "y": [
+       [
+        0.0,
+        0.91
+       ],
+       [
+        0.3,
+        0.88
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.3,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.037
+    }
+   ]
+  },
+  {
+   "id": "mg_quote",
+   "kind": "mogrt",
+   "name": "Quote card · សម្រង់សម្ដី",
+   "tags": [
+    "calm",
+    "inspiring",
+    "quote",
+    "sad"
+   ],
+   "thumb": "thumbs/mg_quote.jpg",
+   "dur": 6.0,
+   "fields": [
+    {
+     "key": "quote",
+     "label": "សម្រង់",
+     "default": "ការអប់រំ គឺជាគន្លឹះនៃអនាគត"
+    },
+    {
+     "key": "author",
+     "label": "អ្នកនិយាយ",
+     "default": "— អ្នកប្រាជ្ញខ្មែរ"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 2,
+     "start": 0.0,
+     "dur": 6.0,
+     "text": "“",
+     "props": {
+      "font": "Arial",
+      "size": 220,
+      "bold": true,
+      "color": "#ffd34d",
+      "opacity": 0.85,
+      "fadeIn": 0.5,
+      "fadeOut": 0.6
+     },
+     "xr": 0.5,
+     "yr": 0.28,
+     "sizer": 0.2037
+    },
+    {
+     "layer": 1,
+     "start": 0.2,
+     "dur": 5.8,
+     "text": "{{quote}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 62,
+      "color": "#ffffff",
+      "box": true,
+      "boxColor": "#000000",
+      "boxOpacity": 0.55,
+      "boxPad": 28,
+      "fadeIn": 0.6,
+      "fadeOut": 0.6
+     },
+     "xr": 0.5,
+     "yr": 0.5,
+     "kfr": {
+      "scale": [
+       [
+        0.0,
+        0.96
+       ],
+       [
+        5.8,
+        1.02
+       ]
+      ]
+     },
+     "sizer": 0.0574
+    },
+    {
+     "layer": 0,
+     "start": 0.8,
+     "dur": 5.2,
+     "text": "{{author}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 40,
+      "color": "#ffd34d",
+      "fadeIn": 0.6,
+      "fadeOut": 0.6
+     },
+     "xr": 0.5,
+     "yr": 0.66,
+     "sizer": 0.037
+    }
+   ]
+  },
+  {
+   "id": "mg_khmer_new_year",
+   "kind": "mogrt",
+   "name": "Khmer New Year · ចូលឆ្នាំខ្មែរ",
+   "tags": [
+    "festive",
+    "happy",
+    "khmer",
+    "celebration",
+    "golden"
+   ],
+   "thumb": "thumbs/mg_khmer_new_year.jpg",
+   "dur": 6.0,
+   "fields": [
+    {
+     "key": "line1",
+     "label": "ជួរទី១",
+     "default": "រីករាយបុណ្យចូលឆ្នាំថ្មី"
+    },
+    {
+     "key": "line2",
+     "label": "ជួរទី២",
+     "default": "ប្រពៃណីជាតិខ្មែរ"
+    },
+    {
+     "key": "wish",
+     "label": "ពរជ័យ",
+     "default": "សូមជូនពរ សុខភាពល្អ សំណាងល្អ"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 2,
+     "start": 0.0,
+     "dur": 6.0,
+     "text": "{{line1}}",
+     "props": {
+      "font": "Khmer OS Muol Light",
+      "size": 92,
+      "color": "#ffd34d",
+      "outline": 5,
+      "outlineColor": "#7a1010",
+      "shadow": true,
+      "fadeOut": 0.6
+     },
+     "xr": 0.5,
+     "yr": 0.36,
+     "kfr": {
+      "scale": [
+       [
+        0.0,
+        0.7
+       ],
+       [
+        0.5,
+        1.05
+       ],
+       [
+        0.7,
+        1.0
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.35,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.0852
+    },
+    {
+     "layer": 1,
+     "start": 0.4,
+     "dur": 5.6,
+     "text": "{{line2}}",
+     "props": {
+      "font": "Khmer OS Muol Light",
+      "size": 70,
+      "color": "#ffe9a8",
+      "outline": 4,
+      "outlineColor": "#7a1010",
+      "shadow": true,
+      "fadeOut": 0.6
+     },
+     "xr": 0.5,
+     "yr": 0.52,
+     "kfr": {
+      "y": [
+       [
+        0.0,
+        0.56
+       ],
+       [
+        0.5,
+        0.52
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.5,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.0648
+    },
+    {
+     "layer": 0,
+     "start": 1.0,
+     "dur": 5.0,
+     "text": "{{wish}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 46,
+      "color": "#ffffff",
+      "box": true,
+      "boxColor": "#7a1010",
+      "boxOpacity": 0.8,
+      "boxPad": 14,
+      "fadeIn": 0.5,
+      "fadeOut": 0.6
+     },
+     "xr": 0.5,
+     "yr": 0.7,
+     "sizer": 0.0426
+    }
+   ]
+  },
+  {
+   "id": "mg_news_ticker",
+   "kind": "mogrt",
+   "name": "News ticker · ព័ត៌មានរត់",
+   "tags": [
+    "news",
+    "info",
+    "corporate"
+   ],
+   "thumb": "thumbs/mg_news_ticker.jpg",
+   "dur": 12.0,
+   "fields": [
+    {
+     "key": "label",
+     "label": "ស្លាក",
+     "default": "ព័ត៌មានថ្មី"
+    },
+    {
+     "key": "text",
+     "label": "អត្ថបទរត់",
+     "default": "ព័ត៌មានចុងក្រោយ៖ សូមតាមដានព័ត៌មានថ្មីៗ ជារៀងរាល់ថ្ងៃ • ចុច Subscribe ដើម្បីទទួលបានព័ត៌មានមុនគេ"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 1,
+     "start": 0.0,
+     "dur": 12.0,
+     "text": "{{label}}",
+     "props": {
+      "font": "Kantumruy Pro",
+      "size": 44,
+      "bold": true,
+      "color": "#ffffff",
+      "box": true,
+      "boxColor": "#d71920",
+      "boxOpacity": 1,
+      "boxPad": 14,
+      "fadeIn": 0.3,
+      "fadeOut": 0.3
+     },
+     "xr": 0.09,
+     "yr": 0.93,
+     "sizer": 0.0407
+    },
+    {
+     "layer": 0,
+     "start": 0.0,
+     "dur": 12.0,
+     "text": "{{text}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 40,
+      "color": "#ffffff",
+      "box": true,
+      "boxColor": "#0d1b3d",
+      "boxOpacity": 0.92,
+      "boxPad": 14,
+      "fadeIn": 0.3,
+      "fadeOut": 0.3
+     },
+     "xr": 1.4,
+     "yr": 0.93,
+     "kfr": {
+      "x": [
+       [
+        0.0,
+        1.4
+       ],
+       [
+        12.0,
+        -0.6
+       ]
+      ]
+     },
+     "sizer": 0.037
+    }
+   ]
+  },
+  {
+   "id": "mg_end_card",
+   "kind": "mogrt",
+   "name": "End card · សូមអរគុណ",
+   "tags": [
+    "ending",
+    "calm",
+    "happy",
+    "thanks"
+   ],
+   "thumb": "thumbs/mg_end_card.jpg",
+   "dur": 5.0,
+   "fields": [
+    {
+     "key": "thanks",
+     "label": "អរគុណ",
+     "default": "សូមអរគុណ"
+    },
+    {
+     "key": "sub",
+     "label": "បន្ទាត់ក្រោម",
+     "default": "សម្រាប់ការទស្សនា"
+    }
+   ],
+   "clips": [
+    {
+     "layer": 1,
+     "start": 0.0,
+     "dur": 5.0,
+     "text": "{{thanks}}",
+     "props": {
+      "font": "Khmer OS Muol Light",
+      "size": 120,
+      "color": "#ffd34d",
+      "shadow": true,
+      "fadeOut": 0.8
+     },
+     "xr": 0.5,
+     "yr": 0.45,
+     "kfr": {
+      "scale": [
+       [
+        0.0,
+        1.15
+       ],
+       [
+        1.2,
+        1.0
+       ]
+      ],
+      "opacity": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.6,
+        1.0
+       ]
+      ]
+     },
+     "kfEase": true,
+     "sizer": 0.1111
+    },
+    {
+     "layer": 0,
+     "start": 0.6,
+     "dur": 4.4,
+     "text": "{{sub}}",
+     "props": {
+      "font": "Khmer OS Battambang",
+      "size": 52,
+      "color": "#ffffff",
+      "fadeIn": 0.6,
+      "fadeOut": 0.8
+     },
+     "xr": 0.5,
+     "yr": 0.62,
+     "sizer": 0.0481
+    }
+   ]
+  }
+ ],
+ "desc": "Overlays, LUTs, effects and motion-graphic templates generated on this computer (CC0)."
+}

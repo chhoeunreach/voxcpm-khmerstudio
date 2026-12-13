@@ -1,0 +1,83 @@
+[
+  {
+    "id": "f_sophea",
+    "name": "សុភា",
+    "gender": "female",
+    "age": "young",
+    "note": "ស្រី វ័យក្មេង · ភ្លឺ ស្រស់ថ្លា",
+    "desc": "A young Cambodian woman in her twenties, bright clear warm voice, friendly",
+    "popular": true
+  },
+  {
+    "id": "f_chanthy",
+    "name": "ចន្ធី",
+    "gender": "female",
+    "age": "adult",
+    "note": "ស្រី វ័យកណ្ដាល · ស្ងប់ ទន់ភ្លន់",
+    "desc": "A mature Cambodian woman in her forties, calm gentle low warm voice, reassuring",
+    "popular": false
+  },
+  {
+    "id": "f_srey_pov",
+    "name": "ស្រីពៅ",
+    "gender": "female",
+    "age": "child",
+    "note": "ក្មេងស្រី · ស្រទន់ រស់រវើក",
+    "desc": "A young girl about ten years old, sweet high-pitched lively voice",
+    "popular": true
+  },
+  {
+    "id": "f_yeay_mali",
+    "name": "យាយម៉ាលី",
+    "gender": "female",
+    "age": "senior",
+    "note": "ស្ត្រីចំណាស់ · ទន់ សប្បុរស",
+    "desc": "An elderly grandmother, soft slightly raspy kind voice, slow and tender",
+    "popular": false
+  },
+  {
+    "id": "m_dara",
+    "name": "ដារ៉ា",
+    "gender": "male",
+    "age": "young",
+    "note": "ប្រុស វ័យក្មេង · ច្បាស់ មានថាមពល",
+    "desc": "A young Cambodian man in his twenties, clear energetic medium-pitched voice",
+    "popular": true
+  },
+  {
+    "id": "m_vichet",
+    "name": "វិចិត្រ",
+    "gender": "male",
+    "age": "adult",
+    "note": "ប្រុស វ័យកណ្ដាល · ជ្រៅ មានអំណាច",
+    "desc": "A middle-aged Cambodian man, deep resonant authoritative voice, steady",
+    "popular": true
+  },
+  {
+    "id": "m_a_pov",
+    "name": "អាពៅ",
+    "gender": "male",
+    "age": "child",
+    "note": "ក្មេងប្រុស · ភ្លឺ លេងសើច",
+    "desc": "A young boy about ten years old, bright playful voice",
+    "popular": false
+  },
+  {
+    "id": "m_ta_sok",
+    "name": "តាសុខ",
+    "gender": "male",
+    "age": "senior",
+    "note": "បុរសចំណាស់ · ជ្រៅ យឺត ឈ្លាសវៃ",
+    "desc": "An elderly grandfather, deep slow wise voice, slightly husky",
+    "popular": false
+  },
+  {
+    "id": "m_dharma_teacher",
+    "name": "គ្រូធម៌",
+    "gender": "male",
+    "age": "senior",
+    "note": "សំឡេងស្ងប់ ញញឹម ធម៌អប់រំចិត្ត",
+    "desc": "Calm senior Khmer Dharma teacher, gentle warm male voice, slow clear pacing, compassionate mindful reassuring tone",
+    "popular": true
+  }
+]

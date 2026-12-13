@@ -1,0 +1,19 @@
+{
+ "note": "Khmer grammar / orthography cleanup used only for the voice (captions keep the written text). 'fixes' are exact written -> correct spellings; 'rules' are extra regular expressions (advanced). Zero-width characters, spaces before punctuation and repeated punctuation are cleaned automatically.",
+ "fixes": [
+  {"wrong": "សំរាប់", "right": "សម្រាប់", "note": "ខុសទូទៅ"},
+  {"wrong": "សំរេច", "right": "សម្រេច", "note": "ខុសទូទៅ"},
+  {"wrong": "សំរួល", "right": "សម្រួល", "note": "ខុសទូទៅ"},
+  {"wrong": "សំរាក", "right": "សម្រាក", "note": "ខុសទូទៅ"},
+  {"wrong": "សំរាម", "right": "សម្រាម", "note": "ខុសទូទៅ"},
+  {"wrong": "សំរក", "right": "សម្រក", "note": "ខុសទូទៅ"},
+  {"wrong": "ស្រលាញ់", "right": "ស្រឡាញ់", "note": "ខុសទូទៅ"},
+  {"wrong": "អោយ", "right": "ឱ្យ", "note": "ខុសទូទៅ"},
+  {"wrong": "ថ្ងែ", "right": "ថ្ងៃ", "note": "ខុសទូទៅ"},
+  {"wrong": "ពត៌មាន", "right": "ព័ត៌មាន", "note": "ខ្វះសញ្ញាបន្តក់"},
+  {"wrong": "វប្បធម៍", "right": "វប្បធម៌", "note": "ខ្វះរះមុខ"},
+  {"wrong": "អភិវឌ្ឍន៏", "right": "អភិវឌ្ឍន៍", "note": "ខ្វះរះមុខ"},
+  {"wrong": "អន្ដរជាតិ", "right": "អន្តរជាតិ", "note": "ប្រើ ត ជំនួស ដ"}
+ ],
+ "rules": []
+}

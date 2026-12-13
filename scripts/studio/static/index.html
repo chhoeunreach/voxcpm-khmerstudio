@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khmer Video Studio</title>
+<link rel="stylesheet" href="/static/style.css?v=20261214">
+</head>
+<body>
+<header id="topbar">
+  <div class="topbar-left">
+    <div class="brand">🎬 <span class="brand-name">Khmer Video Studio</span></div>
+    <nav class="menubar" aria-label="Main menu">
+      <div class="menu-group">
+        <button class="menu-root" type="button">File</button>
+        <div class="menu-drop">
+          <button id="btnProjects" class="menu-item"><span>📁 Projects</span><kbd>Ctrl+O</kbd></button>
+          <button id="btnSettings" class="menu-item"><span>⚙️ Project Settings</span><span id="projRes" class="menu-meta">1920×1080</span></button>
+          <div class="menu-sep"></div>
+          <button id="btnBatch" class="menu-item"><span>📦 Batch Export / Publish</span></button>
+          <button id="btnExport" class="menu-item primary-item"><span>⬆ Export</span><kbd>Ctrl+E</kbd></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">Edit</button>
+        <div class="menu-drop">
+          <button id="btnUndo" class="menu-item"><span>↶ Undo</span><kbd>Ctrl+Z</kbd></button>
+          <button id="btnRedo" class="menu-item"><span>↷ Redo</span><kbd>Ctrl+Shift+Z</kbd></button>
+          <div class="menu-sep"></div>
+          <button id="btnFonts" class="menu-item"><span>🔤 Fonts</span></button>
+          <button id="btnPlugins" class="menu-item"><span>🧩 Plugins / Effects</span></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">Clip</button>
+        <div class="menu-drop">
+          <button class="menu-item" data-click="btnSplit"><span>⫼ Split at Playhead</span><kbd>S</kbd></button>
+          <button class="menu-item" data-click="btnDelete"><span>🗑 Delete</span><kbd>Del</kbd></button>
+          <button class="menu-item" data-click="btnRipple"><span>⇠🗑 Ripple Delete</span><kbd>Shift+Del</kbd></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-click="btnMarker"><span>🔖 Add Marker</span><kbd>M</kbd></button>
+          <button class="menu-item" data-click="btnAddV"><span>＋ Video Track</span></button>
+          <button class="menu-item" data-click="btnAddA"><span>＋ Audio Track</span></button>
+          <button class="menu-item" data-click="btnAddT"><span>＋ Text Track</span></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">Sequence</button>
+        <div class="menu-drop">
+          <button class="menu-item" data-click="btnSettings"><span>⚙️ Sequence Settings</span></button>
+          <button class="menu-item" data-click="btnFit"><span>⤢ Fit Timeline</span><kbd>\</kbd></button>
+          <button class="menu-item" data-click="btnSnap"><span>🧲 Snap</span><kbd>N</kbd></button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" data-click="btnExport"><span>⬆ Render / Export</span><kbd>Ctrl+E</kbd></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">AI</button>
+        <div class="menu-drop">
+          <button id="btnVideoStudio" class="menu-item"><span>🎬 AI Video Studio</span><span class="menu-badge">New</span></button>
+          <button id="btnAiStudio" class="menu-item"><span>🤖 Script / Characters / Voices</span><span class="menu-badge">P0</span></button>
+          <button id="btnAiVideo" class="menu-item"><span>✍ Text → Video</span></button>
+          <button id="btnDocVideo" class="menu-item"><span>📄 Document → Video</span></button>
+          <button id="btnTranslate" class="menu-item"><span>🌐 Translate / Dub Video</span></button>
+          <div class="menu-sep"></div>
+          <button id="btnHighlights" class="menu-item"><span>✂ Auto Highlights</span></button>
+          <button id="btnAiFx" class="menu-item"><span>✨ AI Effects</span></button>
+          <button id="btnThumb" class="menu-item"><span>🖼 AI Thumbnail</span></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">Assets</button>
+        <div class="menu-drop">
+          <button id="btnTemplates" class="menu-item"><span>🎞 Templates</span></button>
+          <button id="btnPhotos" class="menu-item"><span>🖼 Stock Photos</span></button>
+          <button id="btnAudioLib" class="menu-item"><span>🎵 Music / SFX</span></button>
+          <button id="btnReframe" class="menu-item"><span>📐 Auto Reframe</span></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">View</button>
+        <div class="menu-drop">
+          <button class="menu-item" data-click="btnSafe"><span>▣ Safe Margins</span></button>
+          <button class="menu-item" data-click="btnSnap"><span>🧲 Toggle Snap</span><kbd>N</kbd></button>
+          <button class="menu-item" data-click="btnFit"><span>⤢ Fit Timeline</span><kbd>\</kbd></button>
+        </div>
+      </div>
+      <div class="menu-group">
+        <button class="menu-root" type="button">Window</button>
+        <div class="menu-drop">
+          <button class="menu-item" id="btnHelp"><span>⌨️ Shortcuts</span></button>
+        </div>
+      </div>
+    </nav>
+  </div>
+  <div class="topbar-center">
+    <span id="projName" class="proj-name" title="Project name">—</span>
+    <span id="saveState" class="save-state"></span>
+  </div>
+  <div class="topbar-right">
+    <button id="voiceProgChip" class="voice-prog-chip hidden" title="បង្ហាញ/លាក់ ស្ថានភាពបង្កើតសំឡេង">🎙 <span id="voiceProgChipText">0%</span></button>
+    <button id="btnQuickExport" class="primary topbar-quick" title="Export (Ctrl+E)">⬆ Export</button>
+  </div>
+</header>
+
+<main id="workspace">
+  <!-- LEFT: project panel -->
+  <section id="leftPanel" class="panel">
+    <nav class="tabs" data-tabs="left">
+      <button data-tab="media" class="active">📦 Media</button>
+      <button data-tab="text">🅣 អក្សរ</button>
+      <button data-tab="voice">🎙 សំឡេង AI</button>
+      <button data-tab="trans">⇄ Transition</button>
+      <button data-tab="looks">🎨 Looks</button>
+    </nav>
+    <div class="tab-body" data-pane="media">
+      <div class="row">
+        <label class="btn primary">＋ Import<input id="fileInput" type="file" multiple hidden
+          accept="video/*,audio/*,image/*,.srt,.mkv,.mov,.avi,.mts"></label>
+        <span class="hint">ឬទាញឯកសារ (Drag &amp; drop) មកទីនេះ · .srt = Subtitle</span>
+      </div>
+      <details style="margin:8px 0;padding:8px;border:1px solid var(--line);border-radius:8px;">
+        <summary>⬇ Download វីដេអូតាម Link (Trim មុន Import)</summary>
+        <div class="row" style="gap:6px;margin-top:8px;">
+          <input id="dlUrl" type="text" placeholder="https://... (YouTube / direct video link)" style="flex:1;min-width:0">
+          <button id="btnDlInfo" class="small">🔎 ពិនិត្យ</button>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px;align-items:end;">
+          <label style="min-width:110px;">Start (s)<input id="dlStartPre" type="number" min="0" step="0.1" value="0"></label>
+          <label style="min-width:110px;">End (s)<input id="dlEndPre" type="number" min="0" step="0.1" value="" placeholder="full"></label>
+          <label style="display:flex;gap:6px;align-items:center;"><input id="dlOnlyPart" type="checkbox" checked> Download តែផ្នែក Trim (លឿន មិនទាញទាំងវីដេអូ)</label>
+        </div>
+        <div id="dlBox" class="hidden" style="margin-top:8px;">
+          <div id="dlMeta" class="hint"></div>
+          <video id="dlPreview" controls style="width:100%;max-height:220px;margin-top:6px;background:#000;"></video>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px;align-items:end;">
+            <label style="min-width:110px;">Start (s)<input id="dlStart" type="number" min="0" step="0.1" value="0"></label>
+            <label style="min-width:110px;">End (s)<input id="dlEnd" type="number" min="0" step="0.1" value="0"></label>
+            <button id="dlPlayTrim" class="small">▶ លេងតាម Trim</button>
+            <button id="btnDlImport" class="primary">⬇ Trim & Import ទៅ Media</button>
+          </div>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px;">
+            <button id="btnDlImportCaption" class="small">📝 Import + បង្កើត Caption</button>
+            <button id="btnDlImportDub" class="small">🌐 Import + Translate/Dub</button>
+          </div>
+          <div id="dlStatus" class="hint" style="margin-top:6px;"></div>
+        </div>
+      </details>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0;">
+        <button id="btnMediaSelectAudio" class="small" title="ជ្រើស Media ដែលមានសំឡេងទាំងអស់">☑ ជ្រើសសំឡេងទាំងអស់</button>
+        <button id="btnMediaClearSel" class="small">☐ ដកជ្រើស</button>
+        <button id="btnMediaToVoices" class="small primary" title="បង្កើត Voice Model ពី Media សំឡេងដែលបានជ្រើស (ដាក់ឈ្មោះស្វ័យប្រវត្តិ · បើមានរួចរំលង)">🎤 ដាក់ជា Voice Model (Auto)</button>
+      </div>
+      <div id="uploadState" class="hint"></div>
+      <div id="mediaGrid" class="media-grid"></div>
+    </div>
+    <div class="tab-body hidden" data-pane="text">
+      <p class="hint">ចុច ដើម្បីដាក់នៅ Playhead · ឬទាញទៅលើ Track អក្សរ</p>
+      <div id="textPresets" class="preset-list"></div>
+    </div>
+    <div class="tab-body hidden" data-pane="voice">
+      <label>អត្ថបទខ្មែរ</label>
+      <textarea id="ttsText" rows="7" placeholder="វាយអត្ថបទខ្មែរនៅទីនេះ..."></textarea>
+      <div class="row">
+        <label class="btn" title="បើកអត្ថបទពីឯកសារ .txt">📂 បើក .txt<input id="ttsTxtFile" type="file" accept=".txt,text/plain" hidden></label>
+        <button id="ttsOptimize" class="small" title="សម្អាតអត្ថបទសម្រាប់អានសំឡេង (លុប space លើស, បន្ទាត់ទទេ, សញ្ញាមិនចាំបាច់)">🧹 Optimize សម្រាប់សំឡេង</button>
+        <span id="ttsCount" class="hint"></span>
+      </div>
+      <div class="vhead">
+        <label>👤 អ្នកអាន</label>
+        <span class="seg" id="ttsGender"><button data-g="all" class="active">ទាំងអស់</button><button data-g="female">👩 ស្រី</button><button data-g="male">👨 ប្រុស</button></span>
+      </div>
+      <div class="row" style="gap:6px;margin:4px 0;">
+        <input id="ttsVoiceSearch" type="text" placeholder="🔍 ស្វែងរកអ្នកអាន / សំឡេង..." style="flex:1;min-width:0">
+        <button id="ttsVoicePopular" class="small" title="បង្ហាញតែសំឡេងពេញនិយម">⭐ ពេញនិយម</button>
+      </div>
+      <div id="ttsVoices" class="vchips"></div>
+      <label>🎭 ប្រភេទសំឡេង (សម្រាប់អ្វី)</label>
+      <div class="row" style="gap:6px;margin:4px 0;">
+        <input id="ttsStyleSearch" type="text" placeholder="🔍 ស្វែងរកប្រភេទសំឡេង..." style="flex:1;min-width:0">
+        <button id="ttsStylePopular" class="small" title="បង្ហាញតែប្រភេទពេញនិយម">⭐ ពេញនិយម</button>
+      </div>
+      <div id="ttsStyles" class="vchips"></div>
+      <select id="ttsPreset" class="hidden"></select>
+      <div class="row vmode">
+        <span class="seg" id="ttsMode"><button data-m="one" class="active" title="ចុចលើអ្នកអាន/ប្រភេទ = ជ្រើសតែមួយ">☝ តែមួយ</button><button data-m="many" title="ចុចបន្ថែម = ជ្រើសច្រើន → បង្កើតគ្រប់ការផ្សំ ដើម្បីប្រៀបធៀប">✋ ច្រើន</button></span>
+        <button id="ttsVoiceMgr" title="បន្ថែមអ្នកអានថ្មី · Lock សំឡេងឱ្យដូចគ្នាជានិច្ច · ប្រើសំឡេងខ្លួនឯង">⚙ គ្រប់គ្រងអ្នកអាន</button>
+      </div>
+      <div id="ttsCombo" class="hint"></div>
+      <label class="check"><input id="ttsDialogue" type="checkbox"> 🎭 រឿងច្រើនតួ (បន្ទាត់ "ឈ្មោះ: អត្ថបទ")</label>
+      <div id="ttsCast" class="hidden"></div>
+      <button id="ttsSample" class="wide" title="ដាក់អត្ថបទគំរូសម្រាប់ប្រភេទសំឡេងនេះ">📝 ដាក់អត្ថបទគំរូ</button>
+      <label>Style (English)</label>
+      <input id="ttsStyle" type="text">
+      <details>
+        <summary>🎤 Clone សំឡេង</summary>
+        <label>សំណាកសំឡេង (Audio ពី Media)</label>
+        <select id="ttsRef"><option value="">— គ្មាន —</option></select>
+        <div class="row">
+          <button id="ttsRec" title="ថតសំឡេងពី Microphone (៥–១៥ វិនាទី)">🎤 ថតសំឡេង</button>
+          <label class="btn" title="Upload ឯកសារសំឡេង (wav/mp3/m4a)">⬆ Upload សំណាក<input id="ttsRefFile" type="file" accept="audio/*" hidden></label>
+          <button id="ttsRefFromTimeline" title="យកសំឡេងពី Clip ដែលបានជ្រើសនៅលើ Timeline មកប្រើជា Voice Model">🎬 ពី Timeline</button>
+          <button id="ttsRefSaveModel" title="រក្សាទុកសំណាក Clone បច្ចុប្បន្នជា Voice Model ក្នុង អ្នកអាន (Auto name, មានរួចនឹងរំលង)">💾 ដាក់ជា Model</button>
+          <span id="ttsRecState" class="hint"></span>
+        </div>
+        <label>អត្ថបទក្នុងសំណាក (ស្រេចចិត្ត)</label>
+        <input id="ttsRefText" type="text">
+      </details>
+      <details>
+        <summary>🔧 កម្រិតខ្ពស់</summary>
+        <div class="grid2">
+          <div><label>CFG <output id="ttsCfgV">2.0</output></label><input id="ttsCfg" type="range" min="1" max="4" step="0.1" value="2"></div>
+          <div><label>Steps <output id="ttsStepsV">10</output></label><input id="ttsSteps" type="range" min="4" max="30" step="1" value="10"></div>
+          <div><label>ឈប់រវាងប្រយោគ ms <output id="ttsPauseV">250</output></label><input id="ttsPause" type="range" min="0" max="1000" step="10" value="250"></div>
+          <div><label title="ប្រវែង Subtitle លើអេក្រង់ប៉ុណ្ណោះ (🎼 សំនៀងខ្មែរ អានប្រយោគពេញដដែល)">Subtitle ប្រវែង <output id="ttsMaxV">45</output></label><input id="ttsMax" type="range" min="20" max="180" step="5" value="45"></div>
+          <div><label>Model (ជ្រើស ឬ វាយ HF ID / local path)</label><input id="ttsModelSearch" type="text" placeholder="🔍 ស្វែងរក model..." style="margin-bottom:4px"><input id="ttsModel" list="ttsModelList" type="text" placeholder="openbmb/VoxCPM2"><datalist id="ttsModelList"></datalist></div>
+          <div><label>Device</label><select id="ttsDevice"><option>auto</option><option>cuda</option><option>cpu</option></select></div>
+        </div>
+      </details>
+      <label class="check"><input id="ttsNums" type="checkbox" checked> អានលេខជាពាក្យខ្មែរ (2026 → ពីរពាន់ម្ភៃប្រាំមួយ)</label>
+      <label class="check" title="អានមួយប្រយោគពេញក្នុងមួយដង (មិនកាត់កណ្ដាលប្រយោគ) · កាត់តែត្រង់ឃ្លាធម្មជាតិ (ដកឃ្លា · ហើយ · ប៉ុន្តែ · ដើម្បី…) · ឈប់ខ្លី/វែងតាមវណ្ណយុត្តិ · ៗ ។ល។ ព.ស. កាលបរិច្ឆេទ ម៉ោង លុយ · តើ…? សំនៀងសំណួរ"><input id="ttsProsody" type="checkbox" checked> 🎼 សំនៀងខ្មែរ (ប្រយោគពេញ · ឈប់តាមវណ្ណយុត្តិ)</label>
+      <div class="tts-verify"><label for="ttsVerify" title="បង្កើតច្រើនដង ហើយ AI (Whisper ខ្មែរ) ស្ដាប់ ជ្រើសយកមួយដែលច្បាស់បំផុត — ចំណាយពេលច្រើនជាង">👂 AI ស្ដាប់ពិនិត្យ</label>
+        <select id="ttsVerify"><option value="0">បិទ (លឿន)</option><option value="2">២ ដង (ច្បាស់ជាង)</option><option value="3">៣ ដង (ច្បាស់បំផុត · យឺត)</option></select></div>
+      <button id="btnLexicon" class="wide" title="វចនានុក្រមសំឡេង — កំណត់របៀបអានពាក្យបាលី/ពាក្យពិសេស (Caption នៅតែសរសេរដើម)">📖 វចនានុក្រមសំឡេង (របៀបអាន)</button>
+      <label class="check"><input id="ttsSubs" type="checkbox" checked> បង្កើត Subtitle អូតូ (តាមប្រយោគ)</label>
+      <div class="prop two"><span>ចលនា Subtitle</span><select id="ttsCapAnim"></select></div>
+      <label class="check"><input id="ttsPlace" type="checkbox" checked> ដាក់លើ Timeline ត្រង់ Playhead</label>
+      <button id="btnTTS" class="primary wide">🎙 បង្កើតសំឡេង</button>
+      <div id="ttsState" class="hint"></div>
+      <div id="ttsResult" class="hidden"><audio id="ttsAudio" controls style="width:100%"></audio>
+        <a id="ttsDownload" class="btn" download>⬇ ទាញយក WAV</a></div>
+      <div id="ttsResults"></div>
+      <div class="hint" style="margin-top:10px">💡 ប្រើជាមួយ Timeline៖<br>
+        • Right-click លើ Clip អក្សរ/Subtitle → <b>🎙 បង្កើតសំឡេងពីអក្សរ</b><br>
+        • Right-click លើឈ្មោះ Track អក្សរ → <b>🎙 Dub Track ទាំងមូល</b> (ឧ. ពី .srt)<br>
+        • ជ្រើស Clip សំឡេង AI → កែអត្ថបទ → <b>🔄 បង្កើតឡើងវិញ</b></div>
+    </div>
+    <div class="tab-body hidden" data-pane="trans">
+      <p class="hint">ជ្រើស Clip រួចចុច ឬទាញទៅលើ Clip (ដាក់នៅដើម Clip)</p>
+      <div id="transList" class="preset-list"></div>
+    </div>
+    <div class="tab-body hidden" data-pane="looks">
+      <p class="hint">ជ្រើស Clip វីដេអូ/រូបភាព រួចចុចលើ Look</p>
+      <div id="looksList" class="preset-list"></div>
+    </div>
+  </section>
+
+  <!-- CENTER: program monitor -->
+  <section id="monitor" class="panel">
+    <div id="stageWrap">
+      <div id="stage">
+        <canvas id="canvas"></canvas>
+        <div id="selBox" class="hidden"><div class="handle br"></div><div class="handle tl"></div><div class="rot"></div></div>
+        <div id="safeArea" class="hidden"></div>
+      </div>
+    </div>
+    <div id="transport">
+      <span id="tcCur" class="tc">00:00:00:00</span>
+      <div class="controls">
+        <button id="btnStart" title="ទៅដើម (Home)">⏮</button>
+        <button id="btnPrevEdit" title="Edit មុន (↑)">⇤</button>
+        <button id="btnFrameBack" title="1 frame (←)">◀︎</button>
+        <button id="btnPlay" class="play" title="Play/Pause (Space)">▶</button>
+        <button id="btnFrameFwd" title="1 frame (→)">▶︎</button>
+        <button id="btnNextEdit" title="Edit បន្ទាប់ (↓)">⇥</button>
+        <button id="btnEnd" title="ទៅចុង (End)">⏭</button>
+        <button id="btnLoop" title="Loop">🔁</button>
+      </div>
+      <div class="controls">
+        <canvas id="meter" width="150" height="18" title="Audio level (dBFS) · -60 → 0 dB"></canvas>
+        <select id="previewQ" title="គុណភាព Preview">
+          <option value="1">Full</option><option value="0.5" selected>1/2</option><option value="0.25">1/4</option>
+        </select>
+        <button id="btnSafe" title="Safe margins">▣</button>
+        <span id="tcDur" class="tc dim">00:00:00:00</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: inspector -->
+  <section id="rightPanel" class="panel">
+    <nav class="tabs"><button class="active">🎛 Effect Controls</button></nav>
+    <div id="inspector" class="tab-body"></div>
+  </section>
+</main>
+<div id="splitter"></div>
+
+<!-- TIMELINE -->
+<section id="timelinePanel" class="panel">
+  <div id="tlToolbar">
+    <div class="tools">
+      <button id="toolSelect" class="tool active" title="Selection (V)">⬉ V</button>
+      <button id="toolRazor" class="tool" title="Razor (C)">✂ C</button>
+      <button id="btnSnap" class="tool active" title="Snap (N)">🧲 Snap</button>
+      <span class="sep"></span>
+      <button id="btnSplit" title="Split at playhead (S)">⫼ Split</button>
+      <button id="btnDelete" title="Delete (Del)">🗑</button>
+      <button id="btnRipple" title="Ripple delete (Shift+Del)">⇠🗑 Ripple</button>
+      <button id="btnMarker" title="Marker (M)">🔖</button>
+      <span class="sep"></span>
+      <button id="btnAddV" title="Add video track">＋V</button>
+      <button id="btnAddA" title="Add audio track">＋A</button>
+      <button id="btnAddT" title="Add text track">＋T</button>
+    </div>
+    <div class="tools">
+      <span class="hint">Zoom</span>
+      <input id="zoom" type="range" min="28" max="490" value="155">
+      <button id="btnFit" title="Fit timeline (\)">⤢ Fit</button>
+    </div>
+  </div>
+  <div id="tlBody">
+    <div id="tlHeaders"><div class="ruler-spacer"></div><div id="trackHeads"></div></div>
+    <div id="tlScroll">
+      <div id="tlContent">
+        <div id="ruler"></div>
+        <div id="lanes"></div>
+        <div id="playhead"><div class="ph-head"></div></div>
+        <div id="snapLine" class="hidden"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- VOICE PROGRESS POPUP -->
+<div id="voiceProg" class="voice-prog hidden" aria-live="polite">
+  <div class="voice-prog-head">
+    <div class="voice-prog-title">🎙 កំពុងបង្កើតសំឡេង</div>
+    <div class="voice-prog-actions">
+      <button id="voiceProgHide" class="small" title="លាក់ (នៅតែដំណើរការ)">Hide</button>
+      <button id="voiceProgClose" class="small" title="បិទ">✕</button>
+    </div>
+  </div>
+  <div id="voiceProgMsg" class="voice-prog-msg">កំពុងរៀបចំ...</div>
+  <div class="voice-prog-bar"><div id="voiceProgFill"></div></div>
+  <div class="voice-prog-meta">
+    <span id="voiceProgPct">0%</span>
+    <span id="voiceProgStep"></span>
+  </div>
+</div>
+
+<!-- MODALS -->
+<div id="modal" class="modal hidden"><div class="modal-card"><div id="modalBody"></div></div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="ctxMenu" class="ctx hidden"></div>
+
+<script src="/static/core.js"></script>
+<script src="/static/preview.js"></script>
+<script src="/static/timeline.js"></script>
+<script src="/static/voices.js"></script>
+<script src="/static/app.js?v=20261210"></script>
+<script src="/static/templates.js"></script>
+<script src="/static/translate.js"></script>
+<script src="/static/reframe.js"></script>
+<script src="/static/audiolib.js"></script>
+<script src="/static/capstyle.js"></script>
+<script src="/static/highlights.js"></script>
+<script src="/static/batch.js"></script>
+<script src="/static/thumbnail.js"></script>
+<script src="/static/lexicon.js"></script>
+<script src="/static/stockphotos.js"></script>
+<script src="/static/fonts.js"></script>
+<script src="/static/plugins.js"></script>
+<script src="/static/aifx.js"></script>
+<script src="/static/dvprogress.js"></script>
+<script src="/static/khcheck.js"></script>
+<script src="/static/aistudio.js?v=20261214"></script>
+<script>
+  // Full AI Video Studio hub (Story → Video, Auto Editor, Dubbing) lives at /ai-studio.
+  document.getElementById('btnVideoStudio')?.addEventListener('click', () => {
+    const pid = (typeof S !== 'undefined' && S.pid) ? S.pid : '';
+    location.href = '/ai-studio' + (pid ? '?project=' + encodeURIComponent(pid) : '');
+  });
+</script>
+</body>
+</html>

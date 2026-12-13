@@ -1,0 +1,5 @@
+google_km_lexicon.tsv — Khmer pronunciation lexicon (69k words, phonemic transcriptions)
+Source: https://github.com/google/language-resources/blob/master/km/data/lexicon.tsv
+Copyright 2018 Google Inc.
+License: Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
+Used unchanged. Khmer respellings for the voice are generated from it (scripts/khphon.py).
