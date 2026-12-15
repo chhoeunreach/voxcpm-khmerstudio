@@ -32,3 +32,6 @@ outputs/
 
 # Video Studio projects (media, cache, exports)
 projects/
+
+# Project/URL -> Word, PPT & Video: results, page screenshots and saved logins (private)
+doc_video_generator/generated_outputs/

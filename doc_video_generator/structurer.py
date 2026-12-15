@@ -1,16 +1,21 @@
 """
-Structures ExtractedProjectData into a unified PresentationPlan
-for Word (.docx), PowerPoint (.pptx), and Tutorial Video (.mp4).
-Works 100% offline with real extracted facts, and can optionally
-use Gemini/OpenAI if API keys are provided.
+Turns ExtractedProjectData into one PresentationPlan shared by the Word, PowerPoint and video writers.
+
+Everything here is rule-based and only repeats what was extracted. writer.py can then replace the
+explanations with text written by the local language model.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from typing import List, Optional
+from datetime import date
+from typing import Any, List, Optional
 
 from extractors import ExtractedProjectData
+
+KM_MONTHS = ["មករា", "កុម្ភៈ", "មីនា", "មេសា", "ឧសភា", "មិថុនា", "កក្កដា", "សីហា", "កញ្ញា", "តុលា", "វិច្ឆិកា", "ធ្នូ"]
+KM_DIGITS = str.maketrans("0123456789", "០១២៣៤៥៦៧៨៩")
 
 
 @dataclass
@@ -19,6 +24,9 @@ class SlideItem:
     bullets: List[str]
     narration: str
     screenshot_path: Optional[str] = None
+    kind: str = "section"  # overview | features | section | summary
+    source: str = ""
+    check: Optional[float] = None  # 0..1, how sure the machine translation is
 
 
 @dataclass
@@ -33,20 +41,123 @@ class PresentationPlan:
     language: str = "km"  # "km" (Khmer) or "en" (English)
     company_name: str = ""
     role_name: str = "General User"
+    template_style: str = "tutorial"
+    source: str = ""
+    date: str = ""
+    warnings: List[str] = field(default_factory=list)
 
 
-def _clean_lines(text: str, max_lines: int = 5, max_len: int = 140) -> List[str]:
-    lines = []
-    for raw in text.splitlines():
-        s = raw.strip().lstrip("-*•").strip()
-        if not s or s.startswith("#") or s.startswith("```"):
+def is_khmer(text: str) -> bool:
+    letters = re.findall(r"[A-Za-zក-៓]", text or "")
+    return bool(letters) and sum(c >= "ក" for c in letters) > len(letters) * 0.3
+
+
+def shorten(text: str, limit: int) -> str:
+    """Cut at a word or Khmer sentence end, never in the middle of a word when a break exists."""
+    text = re.sub(r"\s+", " ", text or "").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    at = max(cut.rfind(" "), cut.rfind("។"))
+    return (cut[:at] if at > limit * 0.5 else cut).rstrip(" ,;:") + "…"
+
+
+def today(language: str) -> str:
+    d = date.today()
+    if language == "km":
+        return f"ថ្ងៃទី{d.day} ខែ{KM_MONTHS[d.month - 1]} ឆ្នាំ{d.year}".translate(KM_DIGITS)
+    return f"{d.day} {d:%B} {d.year}"
+
+
+def _clean_lines(text: str, max_lines: int = 5, max_len: int = 160) -> List[str]:
+    lines: List[str] = []
+    for raw in (text or "").splitlines():
+        s = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", raw).strip()
+        if len(s) < 3 or s.startswith(("#", "```")) or s in lines:
             continue
-        if len(s) > max_len:
-            s = s[: max_len - 3].rstrip() + "..."
-        lines.append(s)
+        lines.append(shorten(s, max_len))
         if len(lines) >= max_lines:
             break
-    return lines or ["ព័ត៌មានលម្អិតត្រូវបានដកស្រង់ពីប្រព័ន្ធពិត។"]
+    return lines
+
+
+def quoted(items: List[str], limit: int = 6) -> str:
+    return ", ".join(f"“{shorten(x, 40)}”" for x in items[:limit])
+
+
+def facts(sec: Any, km: bool) -> List[str]:
+    """Labels exactly as they appear on the screen: the reader has to find them there."""
+    out = []
+    fields, actions = getattr(sec, "fields", None) or [], getattr(sec, "actions", None) or []
+    if fields:
+        out.append((f"ប្រអប់ព័ត៌មាន៖ {quoted(fields)}" if km else f"Information fields: {quoted(fields)}"))
+    if actions:
+        out.append((f"ប៊ូតុង៖ {quoted(actions)}" if km else f"Buttons: {quoted(actions)}"))
+    return out
+
+
+_HELPER = re.compile(r"^(?:get|check|post|fetch|load|search|delete|toggle|force)[-_]|ajax|callback|webhook|[-_]dt$"
+                     r"|^(?:un)?install$|^(?:update|destroy|delete|health|config|search|activate)$", re.I)
+
+
+def route_lines(content: str, km: bool) -> List[str]:
+    """What a reader can open in a module, taken from its addresses: no methods or file names."""
+    pages: List[str] = []
+    full = False
+    for method, path in re.findall(r"^- ([A-Z]+) (\S+)", content or "", re.M):
+        parts = [p for p in path.strip("/").split("/") if p and not p.startswith(("{", ":", "<"))]
+        full = full or (method == "RESOURCE" and len(parts) == 1)
+        if method not in ("GET", "RESOURCE", "PAGES") or len(parts) < 2 or (method == "GET" and re.search(r"[{<]|/:", path)) or _HELPER.search(parts[-1]):
+            continue
+        name = re.sub(r"[-_]+", " ", parts[-1]).strip()
+        name = name[:1].upper() + name[1:]
+        if name and name not in pages:
+            pages.append(name)
+    out = []
+    if full:
+        out.append("មើលបញ្ជី បន្ថែម កែប្រែ និងលុប" if km else "View the list, add, edit and delete")
+    for i in range(0, min(len(pages), 12), 4):
+        out.append(("ទំព័រ៖ " if km else "Pages: ") + quoted(pages[i:i + 4]))
+    return out
+
+
+def section_slide(sec: Any, km: bool) -> SlideItem:
+    kind = getattr(sec, "kind", "page")
+    labels = facts(sec, km)
+    lines = _clean_lines(sec.content, max_lines=5 - len(labels))
+    if kind == "page":
+        heads = [h for h in (getattr(sec, "headings", None) or []) if h.strip() != sec.title.strip()]
+        if heads:
+            lines = [(f"ផ្នែកនៅលើទំព័រ៖ {quoted(heads)}" if km else f"On this page: {quoted(heads)}")]
+        say = f"នេះគឺជាទំព័រ {sec.title}។" if km else f"This is the {sec.title} page."
+    elif kind == "routes":
+        lines = route_lines(sec.content, km) or lines
+        say = f"ផ្នែក {sec.title} មានមុខងារ និងទំព័រដូចបង្ហាញនៅលើអេក្រង់។" if km \
+            else f"The {sec.title} module has the functions and pages shown on the screen."
+    else:
+        first = " ".join(x for x in lines[:2] if len(x) > 15)
+        say = f"{sec.title}។ {first}" if km else f"{sec.title}. {first}"
+    bullets = lines + labels
+    if not bullets:
+        bullets = [f"ប្រភព៖ {sec.source}" if km else f"Source: {sec.source}"]
+    return SlideItem(title=shorten(sec.title, 80), bullets=bullets, narration=say.strip(),
+                     screenshot_path=sec.screenshot_path, kind="section", source=sec.source)
+
+
+INTRO_KM = {
+    "tutorial": "សួស្តី! ថ្ងៃនេះ យើងនឹងណែនាំអំពីការប្រើប្រាស់ {t} មួយជំហានម្តងៗ។",
+    "presentation": "សួស្តី! សូមស្វាគមន៍មកកាន់បទបង្ហាញអំពី {t}។",
+    "report": "នេះគឺជារបាយការណ៍សង្ខេបអំពី {t}។",
+    "entertainment": "សួស្តីទាំងអស់គ្នា! តោះ មកស្គាល់ {t} ជាមួយគ្នា!",
+    "comedy": "សួស្តី! កុំទាន់ងងុយគេងណា តោះមកមើល {t} ទាំងអស់គ្នា!",
+}
+INTRO_EN = {
+    "tutorial": "Hello! In this guide we go through {t} step by step.",
+    "presentation": "Hello, and welcome to this presentation of {t}.",
+    "report": "This is a short report about {t}.",
+    "entertainment": "Hi everyone! Let's get to know {t} together!",
+    "comedy": "Hello! Stay awake, because we are about to look at {t}!",
+}
 
 
 def build_presentation_plan(
@@ -56,112 +167,41 @@ def build_presentation_plan(
     role_name: str = "General User",
     template_style: str = "tutorial",
 ) -> PresentationPlan:
-    """Build a grounded PresentationPlan from ExtractedProjectData."""
-    is_km = language == "km"
+    """Build a grounded PresentationPlan from ExtractedProjectData (all of its sections)."""
+    km = language == "km"
+    title = shorten(data.title, 90)
+    summary = shorten(data.summary, 400)
+    shot = next((s.screenshot_path for s in data.sections if s.screenshot_path), None)
+    names = [s.title for s in data.sections]
 
-    brand_prefix = f"{company_name} — " if company_name else ""
-    subtitle = (
-        f"{brand_prefix}តួនាទី: {role_name} | ប្រភព: {data.source_value}"
-        if is_km
-        else f"{brand_prefix}Role: {role_name} | Source: {data.source_value}"
-    )
+    slides = [SlideItem(
+        title="ទិដ្ឋភាពទូទៅ" if km else "Overview",
+        bullets=_clean_lines(summary.replace("។", "។\n"), 3) or [data.source_value],
+        narration=(INTRO_KM if km else INTRO_EN).get(template_style, (INTRO_KM if km else INTRO_EN)["tutorial"]).format(t=title),
+        screenshot_path=shot, kind="overview", source=data.source_value)]
 
-    slides: List[SlideItem] = []
+    bullets = [shorten(x, 90) for x in (data.features or names)[:6]]
+    if bullets:
+        slides.append(SlideItem(
+            title="មុខងារសំខាន់ៗ" if km else "Key features",
+            bullets=bullets,
+            narration=(f"ឯកសារនេះរៀបរាប់អំពី {len(names)} ផ្នែក។ សូមមើលមុខងារសំខាន់ៗ នៅលើអេក្រង់។" if km
+                       else f"This guide covers {len(names)} part{'s' if len(names) != 1 else ''}. The key features are on the screen."),
+            kind="features", source=data.source_value))
 
-    tone_intro = {
-        "tutorial": f"សួស្តី! ថ្ងៃនេះយើងនឹងមកមើលការណែនាំប្រើប្រាស់ {data.title} ជាជំហានៗ។",
-        "presentation": f"សួស្តី! នេះគឺជាបទបង្ហាញផ្លូវការអំពី {data.title}។",
-        "report": f"របាយការណ៍សង្ខេបអំពីរចនាសម្ព័ន្ធ និងមុខងាររបស់ {data.title}។",
-        "entertainment": f"តោះ! មកស្គាល់ {data.title} ទាំងអស់គ្នាបែបងាយៗ និងរីករាយ!",
-        "comedy": f"ហេឡូ! កុំឱ្យធុញ តោះមកមើល {data.title} ថាតើមានអ្វីពិសេសខ្លះ!",
-    }
-    first_narration = (
-        tone_intro.get(template_style, tone_intro["tutorial"]) + f" {data.summary[:160]}"
-        if is_km
-        else f"Welcome! This is a {template_style} overview of {data.title}. {data.summary[:160]}"
-    )
+    slides += [section_slide(s, km) for s in data.sections]
 
-    # Slide 1: Overview
-    slides.append(
-        SlideItem(
-            title="ទិដ្ឋភាពទូទៅនៃគម្រោង" if is_km else "Project Overview",
-            bullets=[
-                f"{'ឈ្មោះគម្រោង' if is_km else 'Project'}: {data.title}",
-                f"{'ប្រភេទប្រភព' if is_km else 'Source Type'}: {data.source_type}",
-                data.summary[:160] if data.summary else data.source_value,
-            ],
-            narration=first_narration,
-            screenshot_path=data.screenshots[0] if data.screenshots else None,
-        )
-    )
+    slides.append(SlideItem(
+        title="សេចក្តីសង្ខេប" if km else "Summary",
+        bullets=[shorten(n, 90) for n in names[:6]] or [title],
+        narration=(f"យើងបានមើលផ្នែកសំខាន់ៗរបស់ {title} រួចហើយ។ សូមអរគុណ!" if km
+                   else f"We have now seen the main parts of {title}. Thank you!"),
+        kind="summary", source=data.source_value))
 
-    # Slide 2: Tech Stack / Features
-    if data.tech_stack or data.features:
-        bullets = []
-        if data.tech_stack:
-            bullets.append(
-                ("បច្ចេកវិទ្យាប្រើប្រាស់: " if is_km else "Tech Stack: ")
-                + ", ".join(data.tech_stack[:8])
-            )
-        for feat in data.features[:5]:
-            bullets.append(feat)
-        slides.append(
-            SlideItem(
-                title="បច្ចេកវិទ្យា និងមុខងារសំខាន់ៗ" if is_km else "Tech Stack & Key Features",
-                bullets=bullets,
-                narration=(
-                    f"គម្រោងនេះប្រើប្រាស់បច្ចេកវិទ្យាសំខាន់ៗដូចជា {', '.join(data.tech_stack[:5])} និងមានមុខងារសំខាន់ៗជាច្រើន។"
-                    if is_km
-                    else f"This project uses {', '.join(data.tech_stack[:5])} and provides key features."
-                ),
-                screenshot_path=data.screenshots[0] if data.screenshots else None,
-            )
-        )
-
-    # Slides 3..N: Extracted Sections
-    for idx, sec in enumerate(data.sections[:6], start=1):
-        bullets = _clean_lines(sec.content, max_lines=5)
-        narration = (
-            f"ផ្នែកទី {idx}: {sec.title}។ " + " ".join(bullets[:2])
-            if is_km
-            else f"Section {idx}: {sec.title}. " + " ".join(bullets[:2])
-        )
-        slides.append(
-            SlideItem(
-                title=sec.title[:70],
-                bullets=bullets,
-                narration=narration,
-                screenshot_path=sec.screenshot_path,
-            )
-        )
-
-    # Final Slide: Summary
-    slides.append(
-        SlideItem(
-            title="សេចក្តីសន្និដ្ឋាន" if is_km else "Summary & Conclusion",
-            bullets=[
-                ("ទិន្នន័យទាំងអស់ត្រូវបានដកស្រង់ដោយផ្ទាល់ពីប្រភពពិត" if is_km else "All data extracted directly from real source"),
-                f"{'ចំនួនផ្នែកសរុប' if is_km else 'Total sections'}: {len(data.sections)}",
-                f"{'ឯកសារគន្លឹះ' if is_km else 'Key files'}: {len(data.key_files)}",
-            ],
-            narration=(
-                f"សូមអរគុណសម្រាប់ការទស្សនាបទបង្ហាញអំពី {data.title}។"
-                if is_km
-                else f"Thank you for watching the presentation about {data.title}."
-            ),
-            screenshot_path=data.screenshots[-1] if data.screenshots else None,
-        )
-    )
-
+    sub = {"tutorial": ("សៀវភៅណែនាំអ្នកប្រើប្រាស់", "User guide"), "report": ("របាយការណ៍", "Report")}
     return PresentationPlan(
-        title=data.title,
-        subtitle=subtitle,
-        overview=data.summary,
-        tech_stack=data.tech_stack,
-        features=data.features,
-        key_files=data.key_files,
-        slides=slides,
-        language=language,
-        company_name=company_name,
-        role_name=role_name,
-    )
+        title=title, subtitle=sub.get(template_style, ("បទបង្ហាញ", "Presentation"))[0 if km else 1],
+        overview=summary, tech_stack=list(data.tech_stack), features=list(data.features), key_files=list(data.key_files),
+        slides=slides, language=language, company_name=company_name, role_name=role_name,
+        template_style=template_style, source=data.source_value, date=today(language),
+        warnings=list(getattr(data, "warnings", None) or []))
