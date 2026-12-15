@@ -3425,6 +3425,7 @@ try:
         "run_separate": run_separate,
         "run_transcribe": run_transcribe,
         "run_export": run_export,
+        "unload": unload,
         "list_voices": list_voices,
         "get_voice": get_voice,
         "load_presets": load_presets_cached,

@@ -203,6 +203,63 @@ def duplicate_scene(sid: str, index: int):
     return _call(service().duplicate_scene, sid, index)
 
 
+# ---------------------------------------------------------------- website -> video
+@router.get("/projects/{sid}/website/login")
+def website_login_state(sid: str, url: str = ""):
+    return _call(service().website_login_state, sid, url)
+
+
+@router.delete("/projects/{sid}/website/login")
+def website_forget_login(sid: str, url: str = ""):
+    return _call(service().website_forget_login, sid, url)
+
+
+@router.post("/projects/{sid}/website/login")
+def website_login(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().website_login, sid, body or {})
+
+
+@router.post("/projects/{sid}/website/login/confirm")
+def website_login_confirm(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().website_login_confirm, sid, str((body or {}).get("job") or ""))
+
+
+@router.post("/projects/{sid}/website/discover")
+def website_discover(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().discover_website, sid, body or {})
+
+
+@router.post("/projects/{sid}/website/analyze")
+def analyze_website(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().analyze_website, sid, body or {})
+
+
+@router.post("/projects/{sid}/recording/start")
+def start_recording(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().start_recording, sid, body or {})
+
+
+@router.post("/projects/{sid}/recording/stop")
+def stop_recording(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().stop_recording, sid, str((body or {}).get("job") or ""))
+
+
+@router.put("/projects/{sid}/recording")
+def save_recording(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().save_recording, sid, (body or {}).get("steps"))
+
+
+@router.get("/projects/{sid}/recording/{step_id}/image")
+def recording_image(sid: str, step_id: str, hidden: int = 1):
+    return FileResponse(_call(service().recording_image, sid, step_id, bool(hidden)), media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.post("/projects/{sid}/recording/script")
+def script_from_recording(sid: str, body: dict[str, Any] = Body(default_factory=dict)):
+    return _call(service().script_from_recording, sid, body or {})
+
+
 # ---------------------------------------------------------------- characters
 @router.post("/projects/{sid}/characters/detect")
 def detect_characters(sid: str):

@@ -35,3 +35,6 @@ projects/
 
 # Project/URL -> Word, PPT & Video: results, page screenshots and saved logins (private)
 doc_video_generator/generated_outputs/
+
+# Saved website sessions for Website -> Video (private)
+studio_data/website_logins/

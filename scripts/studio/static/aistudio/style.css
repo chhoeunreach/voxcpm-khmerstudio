@@ -28,7 +28,7 @@ button.danger { background: #5a1f22; border-color: var(--danger); }
 button.ghost { background: transparent; }
 button.small { padding: 2px 7px; font-size: 12px; }
 button:disabled { opacity: .45; cursor: default; }
-input[type=text], input[type=number], input[type=password], input[type=url], select, textarea {
+input[type=text], input[type=search], input[type=number], input[type=password], input[type=url], select, textarea {
   background: #121214; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%;
 }
 textarea { resize: vertical; line-height: 1.6; }

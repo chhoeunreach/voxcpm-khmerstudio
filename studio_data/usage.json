@@ -1,11 +1,15 @@
 {
  "uploads": 2.0,
- "updated": 1797178899.2402327,
- "jobs": 13.0,
+ "updated": 1797355953.8980818,
+ "jobs": 45.0,
  "jobs_ai-script": 8.0,
- "jobs_docvideo": 4.0,
- "render_seconds": 5.8847,
- "renders": 1.0,
- "output_bytes": 697829.0,
- "jobs_render": 1.0
+ "jobs_docvideo": 12.0,
+ "render_seconds": 171.6789,
+ "renders": 8.0,
+ "output_bytes": 85380868.0,
+ "jobs_render": 8.0,
+ "jobs_website": 5.0,
+ "jobs_website-login": 3.0,
+ "jobs_website-scan": 3.0,
+ "jobs_website-record": 6.0
 }

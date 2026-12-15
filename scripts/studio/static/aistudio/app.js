@@ -233,10 +233,16 @@ function showJob(j) {
 function watchJob(id, done) {
   if (!id) { toast('The server did not return a job id', true); return; }
   S.job = id;
+  let misses = 0;
   const tick = async () => {
     let j;
-    try { j = await api('/jobs/' + encodeURIComponent(id)); }
-    catch (e) { showJob(null); toast(e.message, true); return; }
+    try { j = await api('/jobs/' + encodeURIComponent(id)); misses = 0; }
+    catch (e) {
+      if (++misses < 5) { setTimeout(tick, 2000); return; } // one lost request is not a failed job
+      showJob(null); toast(e.message, true);
+      if (done) { done({ id, status: 'error', error: e.message }); render(); }
+      return;
+    }
     showJob(j);
     if (['done', 'error', 'cancelled'].includes(j.status)) {
       showJob(null);
@@ -288,6 +294,7 @@ function newProjectDialog() {
     <div class="b"><form data-create="">
       <label>Workflow</label><select name="type">
         <option value="story">📖 Story → Video</option>
+        <option value="website">🔗 Website → Video (paste a URL)</option>
         <option value="autoedit">✂️ Auto Editor (upload → captions → cut)</option>
         <option value="dubbing">🌐 Chinese/other → Khmer dubbing</option>
       </select>
@@ -362,6 +369,7 @@ async function secDashboard() {
   main.innerHTML = `
     ${head('📊 Dashboard', 'Local AI production overview. Every number below comes from <span class="mono">studio_data/</span>.',
       `<button class="accent" data-goto="story">📖 Story → Video</button>
+       <button class="accent" data-goto="website">🔗 Website → Video</button>
        <button data-goto="autoedit">✂️ Auto Editor</button>
        <button data-goto="dubbing">🌐 Translate &amp; Dub</button>`)}
     <div class="stat-grid">
@@ -669,14 +677,14 @@ async function secStory() {
 
 /* ---------------------------------------------------------------- script */
 async function secScript() {
-  if (!S.project || S.project.type !== 'story') {
+  if (!S.project || !['story', 'website'].includes(S.project.type)) {
     return flowPicker('story', '✍️ Script', 'Open a Story project to edit its scenes.', 'Script editing belongs to Story → Video.');
   }
   const p = S.project;
   const scenes = (p.script && p.script.scenes) || [];
   main.innerHTML = `
     ${head(`✍️ Script — ${esc(p.title)}`, 'Edit scene narration and visual prompts. Scene actions save first, so nothing is lost.',
-      `<button data-goto="story">← Story</button><button data-goto="characters">Characters →</button>`)}
+      `<button data-goto="${esc(p.type)}">← ${p.type === 'website' ? 'Website' : 'Story'}</button><button data-goto="characters">Characters →</button>`)}
     ${stagesHtml(p)}
     <div class="card">
       <h3>AI script generation <span class="hint">local Qwen · no key</span></h3>
@@ -759,7 +767,7 @@ async function secScript() {
 
 /* ---------------------------------------------------------------- characters */
 async function secCharacters() {
-  if (!S.project || S.project.type !== 'story') {
+  if (!S.project || !['story', 'website'].includes(S.project.type)) {
     return flowPicker('story', '👥 Characters', 'Open a Story project to detect and edit characters.', 'Characters are detected from “Name: dialogue” lines and story text.');
   }
   const p = S.project;
@@ -839,7 +847,7 @@ async function secVoices() {
 
 /* ---------------------------------------------------------------- storyboard */
 async function secStoryboard() {
-  if (!S.project || S.project.type !== 'story') {
+  if (!S.project || !['story', 'website'].includes(S.project.type)) {
     return flowPicker('story', '🖼 Storyboard', 'Open a Story project to plan its storyboard.', 'Storyboard images can come from AI generation, Wikimedia stock, or your own uploads.');
   }
   const p = S.project;
@@ -847,7 +855,7 @@ async function secStoryboard() {
   const approved = frames.filter((f) => f.approved).length;
   main.innerHTML = `
     ${head(`🖼 Storyboard — ${esc(p.title)}`, 'Plan one frame per scene. Approved frames are used by the timeline build; unapproved frames fall back to stock.',
-      `<button data-goto="story">← Story</button><button data-goto="subtitles">Subtitles →</button>`)}
+      `<button data-goto="${esc(p.type)}">← ${p.type === 'website' ? 'Website' : 'Story'}</button><button data-goto="subtitles">Subtitles →</button>`)}
     ${stagesHtml(p)}
     <div class="row" style="margin-bottom:12px">
       <button class="primary" id="planSb">${frames.length ? '↻ Re-plan prompts' : '🧩 Plan storyboard'}</button>
@@ -1532,6 +1540,7 @@ const SECTIONS = {
   dashboard: secDashboard,
   projects: secProjects,
   story: secStory,
+  website: secWebsite,
   autoedit: secAutoedit,
   dubbing: secDubbing,
   script: secScript,

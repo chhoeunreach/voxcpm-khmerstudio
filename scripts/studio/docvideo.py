@@ -557,7 +557,7 @@ def build_project(
                 voice_m["tts"] = {**tts_meta, "text": sc["text"], "max_chars": 120}
             media[voice_m["id"]] = voice_m
         vdur = float(voice_m["duration"]) if voice_m else 0.0
-        dur = snap(lead + vdur + gap if voice_m else silent_dur, fps)
+        dur = snap(max(lead + vdur + gap if voice_m else silent_dur, float(opts.get("min_scene") or 0)), fps)
         start = snap(t, fps)
 
         # visuals: the slide, the section's pictures (shared out over the scene) or a title card
@@ -584,7 +584,7 @@ def build_project(
             on_card = pics[0] is card
             ty = H * 0.42 if on_card else lay["title_y"]
             clips.append(text_clip(
-                "T2", start, dur, sc["title"], W / 2, ty, font=font, size=round(lay["title_size"] * (1 if on_card else 0.7)),
+                "T2", start, min(dur, float(opts.get("title_secs") or dur)), sc["title"], W / 2, ty, font=font, size=round(lay["title_size"] * (1 if on_card else 0.7)),
                 shadow=True, box=not on_card, boxColor="#000000", boxOpacity=0.5, boxPad=18, fadeIn=0.4, fadeOut=0.3,
                 color="#1a1a1a" if on_card and opts.get("theme") == "light" else "#ffffff",
             ))
@@ -609,6 +609,10 @@ def build_project(
         job["progress"] = edges[i + 1]
     job.pop("span", None)
     job["video_dur"] = round(t, 2)
+
+    if opts.get("focus"):  # recorded steps: zoom, red box, pointer
+        import spotlight
+        spotlight.add(clips, opts["focus"], W, H, work=work, add_media=add_media, visual_clip=visual_clip)
 
     # 4. background music, looped under the whole video (ducked under the voice by the mixer)
     if bgm_path is not None:

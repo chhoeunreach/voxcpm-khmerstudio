@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-PROJECT_TYPES = {"story", "autoedit", "dubbing"}
+PROJECT_TYPES = {"story", "autoedit", "dubbing", "website"}
 PROJECT_STATUS = {
     "draft", "uploaded", "analyzing", "generating", "processing",
     "rendering", "completed", "failed", "cancelled", "archived",
@@ -37,16 +37,30 @@ def new_id(prefix: str = "sp") -> str:
 
 def _atomic_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    tmp = path.with_suffix(f"{path.suffix}.{uuid.uuid4().hex[:8]}.tmp")  # two threads may save at once
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        for wait in (0.01, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8, None):
+            try:
+                tmp.replace(path)
+                return
+            except PermissionError:  # Windows: another request is reading the file right now
+                if wait is None:
+                    raise
+                time.sleep(wait)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _read_json(path: Path, default: Any) -> Any:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return default
+    for wait in (0.01, 0.03, 0.1, 0.3, 0):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except PermissionError:  # Windows: being replaced right now; "not there" would be the wrong answer
+            time.sleep(wait)
+        except Exception:
+            return default
+    return default
 
 
 class StudioStore:

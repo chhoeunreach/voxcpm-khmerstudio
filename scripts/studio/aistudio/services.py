@@ -8,6 +8,7 @@ provider is unavailable.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -30,6 +31,10 @@ STAGES: dict[str, list[tuple[str, str]]] = {
         ("script", "Script"), ("scenes", "Scenes"), ("characters", "Characters"),
         ("voices", "Voices"), ("storyboard", "Storyboard"), ("build", "Narration & Timeline"),
         ("render", "Render"),
+    ],
+    "website": [
+        ("capture", "Read website"), ("script", "Script"), ("scenes", "Scenes"), ("storyboard", "Screenshots"),
+        ("build", "Narration & Timeline"), ("render", "Render"),
     ],
     "autoedit": [
         ("upload", "Upload"), ("transcribe", "Speech analysis"), ("captions", "Captions"),
@@ -58,6 +63,17 @@ def _json_load(path: Path, default: Any) -> Any:
         return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return default
+
+
+def _rect(raw: Any) -> list[float] | None:
+    """[x, y, w, h] as fractions of the picture, cut to the picture; None when it is not one."""
+    try:
+        x, y, w, h = (float(v) for v in raw)
+        x1, y1 = min(1.0, x + w), min(1.0, y + h)
+        x, y = max(0.0, x), max(0.0, y)
+    except (TypeError, ValueError):
+        return None
+    return [round(v, 4) for v in (x, y, x1 - x, y1 - y)] if x1 - x > 0.001 and y1 - y > 0.001 else None
 
 
 class StudioService:
@@ -518,6 +534,7 @@ class StudioService:
         if not (0 <= index < len(scenes)):
             raise ValueError("Scene not found")
         a, b = content.split_scene(scenes[index], at)
+        a["id"] = scenes[index].get("id") or a["id"]  # the first half keeps its storyboard picture
         scenes[index:index + 1] = [a, b]
         for i, s in enumerate(scenes):
             s["num"] = i + 1
@@ -563,6 +580,374 @@ class StudioService:
         d["script"]["scenes"] = scenes
         self.store.save_project(d)
         return d
+
+    # ------------------------------------------------------------- website -> video
+    def _website_project(self, sid: str) -> dict[str, Any]:
+        d = self.project(sid)
+        if d.get("type") != "website":
+            raise ValueError("This is not a Website → Video project")
+        if any(j.get("project") == sid and j.get("status") == "running" for j in list(self.jobs.values())):
+            raise RuntimeError("គម្រោងនេះកំពុងមានការងារដំណើរការ សូមរង់ចាំ ឬបោះបង់សិន (a job is already running)")
+        return d
+
+    def _login_file(self, url: str) -> Path:
+        """One saved session per site, shared by all projects and outside them: it never enters an exported project."""
+        from urllib.parse import urlsplit
+        from . import website as WEB
+        u = urlsplit(WEB.normalize_url(url))
+        key = hashlib.sha1(f"{u.scheme}://{u.netloc}".lower().encode()).hexdigest()[:20]
+        return self.store.dir / "website_logins" / f"{key}.json"
+
+    def website_login_state(self, sid: str, url: str) -> dict[str, Any]:
+        self.project(sid)
+        try:
+            return {"saved": self._login_file(url).exists()}
+        except ValueError:  # asked while the user is still typing the address
+            return {"saved": False}
+
+    def website_forget_login(self, sid: str, url: str) -> dict[str, Any]:
+        self.project(sid)
+        self._login_file(url).unlink(missing_ok=True)
+        return {"saved": False}
+
+    def _website_job(self, kind: str, sid: str, work: Callable[[dict[str, Any], Callable[[], bool]], None]) -> str:
+        """A helper job (login, menu scan): it must leave the project's status and steps as they were."""
+        before = self.project(sid).get("status") or "draft"
+
+        def target(jid: str) -> None:
+            job = self.jobs[jid]
+
+            def cancelled() -> bool:
+                return bool(job.get("cancel"))
+            try:
+                work(job, cancelled)
+                if cancelled():
+                    job["status"] = "cancelled"
+            except Exception as exc:
+                if not cancelled():
+                    traceback.print_exc()
+                job.update(status="cancelled" if cancelled() else "error", error="" if cancelled() else str(exc))
+            finally:
+                job["waiting_login"] = False
+
+        return self._spawn(kind, sid, target, after=lambda jid, job: self.set_status(sid, before))
+
+    def website_login(self, sid: str, body: dict[str, Any]) -> dict[str, Any]:
+        from . import website as WEB
+        self._website_project(sid)
+        url = WEB.normalize_url(str(body.get("url") or ""))
+
+        def work(job: dict[str, Any], cancelled: Callable[[], bool]) -> None:
+            job.update(waiting_login=True, stage="🔐 សូម Login ក្នុងផ្ទាំង Browser ដែលបានបើក")
+            WEB.login(url, self._login_file(url), confirmed=lambda: bool(job.get("login_confirmed")), cancelled=cancelled,
+                      progress=lambda f, msg: job.update(stage=msg))
+
+        return {"job": self._website_job("website-login", sid, work)}
+
+    def website_login_confirm(self, sid: str, jid: str) -> dict[str, Any]:
+        job = self.jobs.get(jid)
+        if not job or job.get("project") != sid or not job.get("waiting_login"):
+            raise ValueError("មិនមានផ្ទាំង Login កំពុងបើកទេ (no login window is open)")
+        job["login_confirmed"] = True
+        return {"ok": True}
+
+    def discover_website(self, sid: str, body: dict[str, Any]) -> dict[str, Any]:
+        from . import website as WEB
+        self._website_project(sid)
+        url = WEB.normalize_url(str(body.get("url") or ""))
+
+        def work(job: dict[str, Any], cancelled: Callable[[], bool]) -> None:
+            found = WEB.discover(url, state_path=self._login_file(url), deep=bool(body.get("deep")), cancelled=cancelled,
+                                 progress=lambda f, msg: job.update(stage=msg, progress=round(max(0.0, min(1.0, f)), 3)))
+            if cancelled():
+                return
+            p = self.project(sid)
+            p.setdefault("source", {})["system"] = found
+            self.store.save_project(p)
+            self.store.log_activity("website.discovered", f"ស្កេនឃើញ {len(found['pages'])} Page", sid)
+
+        return {"job": self._website_job("website-scan", sid, work)}
+
+    def _chosen_pages(self, url: str, raw: Any) -> list[dict[str, str]]:
+        """Pages ticked by the user. Only the system's own address: the saved login must not travel elsewhere."""
+        from urllib.parse import urlsplit
+        from . import website as WEB
+        if not isinstance(raw, list) or not raw:
+            return []
+        if len(raw) > 30:
+            raise ValueError("ជ្រើសបានច្រើនបំផុត 30 Page (30 pages at most)")
+        home, out = urlsplit(url), []
+        for x in raw:
+            x = x if isinstance(x, dict) else {}
+            page = WEB.normalize_url(str(x.get("url") or ""))
+            u = urlsplit(page)
+            if (u.scheme, u.netloc.lower()) != (home.scheme, home.netloc.lower()):
+                raise ValueError(f"Page នេះមិនមែនរបស់ System នេះទេ (other site): {page[:200]}")
+            out.append({"url": page, "title": str(x.get("title") or "").strip()[:120], "group": str(x.get("group") or "").strip()[:120]})
+        return out
+
+    def analyze_website(self, sid: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Read a web page, write one narrated scene per section and use the page's screenshots as storyboard."""
+        from . import website as WEB
+        d = self._website_project(sid)
+        url = WEB.normalize_url(str(body.get("url") or ""))
+        system = (d.get("source") or {}).get("system") or {}
+        base = url
+        if system.get("url") == url and system.get("final_url"):  # e.g. http -> https, www
+            base = str(system["final_url"])
+        chosen = self._chosen_pages(base, body.get("pages"))
+        try:
+            pages = max(1, min(8, int(body.get("max_pages") or 1)))
+            seconds = max(15.0, min(600.0, float(body.get("seconds") or 60)))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Bad max_pages or seconds") from None
+        lang = "en" if body.get("lang") == "en" else "km"
+        tone = str(body.get("tone") or "educational")[:30]
+        aspect = str(body.get("aspect") or d["settings"].get("aspect") or "16:9")
+        aspect = aspect if aspect in ASPECTS else "16:9"
+        w, h = ASPECTS[aspect]
+        self.checkpoint(sid, "before-website")
+
+        def target(jid: str) -> None:
+            from . import webscript as WS
+            job = self.jobs[jid]
+            shots = self.store.project_dir(sid) / "storyboard" / f"web_{_safe(jid)}"
+
+            def step(a: float, b: float) -> Callable[[float, str], None]:
+                return lambda f, msg: job.update(stage=msg, progress=round(a + (b - a) * max(0.0, min(1.0, f)), 3))
+
+            def cancelled() -> bool:
+                return bool(job.get("cancel"))
+
+            try:
+                if chosen:
+                    site = WEB.capture_pages(chosen, shots, width=w, height=h, state_path=self._login_file(url),
+                                             hide=body.get("hide") is not False, progress=step(0.02, 0.4), cancelled=cancelled)
+                else:
+                    site = WEB.capture(url, shots, width=w, height=h, max_pages=pages,
+                                       max_sections=max(4, min(20, round(seconds / 10) + 2)),
+                                       progress=step(0.02, 0.4), cancelled=cancelled)
+                import dubfit as DF
+                import translate as TR
+                try:
+                    script = WS.write(site, lang=lang, seconds=seconds, tone=tone, chat=DF.chat, tr=TR,
+                                      progress=step(0.42, 0.98), cancelled=cancelled, job=job)
+                finally:
+                    if self.ctx.get("unload"):  # the voice model needs this GPU memory next
+                        self.ctx["unload"]("llm", "mt")
+                if cancelled():
+                    raise WEB.Cancelled()
+            except Exception:
+                shutil.rmtree(shots, ignore_errors=True)
+                if cancelled():
+                    job.update(status="cancelled", error="")
+                    return
+                raise
+            job["result"] = {"site": site, "script": script}
+
+        def after(jid: str, job: dict[str, Any]) -> None:
+            res = job.pop("result", None)  # page texts are saved in the project, not repeated in every job poll
+            if job.get("status") != "done" or not res:
+                for row in self.project(sid)["stages"]:
+                    if row.get("status") == "running":
+                        self.set_stage(sid, row["id"], "pending", "cancelled")
+                self.set_status(sid, "cancelled")
+                return
+            site, script = res["site"], res["script"]
+            p = self.project(sid)
+            raw = script["scenes"]
+            # new ids on every analysis: a frame can never be matched to a scene of an older script
+            scenes = content.normalize_scenes([{**s, "id": content.nid("sc")} for s in raw], lang)
+            frames = []
+            for sc, src in zip(scenes, raw):
+                sec = site["sections"][int(src["section"])]
+                frames.append({"scene_id": sc["id"], "num": sc["num"], "title": sc["title"], "prompt": sc["visual"],
+                               "file": sec.get("image") or "", "source": "website", "license": "website screenshot",
+                               "credit": sec.get("url") or site.get("final_url") or url, "approved": bool(sec.get("image")),
+                               "motion": "ken-burns", "transition": "dissolve"})
+            title = str(script.get("title") or site.get("title") or p["title"])[:120]
+            p["title"] = title
+            p["script"] = {"title": title, "scenes": scenes, "moods": [], "words": script.get("words") or 0,
+                           "topic": title, "source_lang": lang}
+            p["storyboard"] = {"frames": frames, "approved": all(f["approved"] for f in frames)}
+            p.setdefault("source", {})["website"] = {
+                **{k: site.get(k) for k in ("url", "final_url", "title", "site", "description", "lang", "pages")},
+                **({"url": url, "selected": [x["url"] for x in chosen]} if chosen else {}),
+                "max_pages": pages, "sections": len(site["sections"]), "method": script.get("method"),
+                "warnings": [str(x) for x in (site.get("warnings") or []) + (script.get("warnings") or [])][:20]}
+            p["settings"].update({"aspect": aspect, "width": w, "height": h, "duration": seconds, "tone": tone,
+                                  "target_lang": lang})
+            p["target_lang"] = lang
+            p["status"] = "draft"
+            self.store.save_project(p)
+            for stage in ("capture", "script", "scenes", "storyboard"):
+                self.set_stage(sid, stage, "done")
+            for stage in ("build", "render"):  # what was built before shows the old script
+                self.set_stage(sid, stage, "pending")
+            self.store.log_activity("website.analyzed", f"អាន Website និងសរសេរ {len(scenes)} Scene", sid)
+
+        return {"job": self._spawn("website", sid, target, after=after, stage="capture")}
+
+    # ------------------------------------------------------------- website: record real steps
+    def _recording(self, sid: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        d = self.project(sid)
+        rec = (d.get("source") or {}).get("recording")
+        if not rec or not rec.get("steps"):
+            raise ValueError("មិនទាន់មានជំហានថតទេ (no recorded steps yet)")
+        return d, rec
+
+    def start_recording(self, sid: str, body: dict[str, Any]) -> dict[str, Any]:
+        """The user works in a visible browser; every click and field becomes a step with a picture."""
+        from . import website as WEB
+        self._website_project(sid)
+        url = WEB.normalize_url(str(body.get("url") or ""))
+        aspect = str(body.get("aspect") or "16:9")
+        aspect = aspect if aspect in ASPECTS else "16:9"
+        w, h = ASPECTS[aspect]
+
+        def work(job: dict[str, Any], cancelled: Callable[[], bool]) -> None:
+            from . import recorder as REC
+            # unblurred pictures live in cache/: never exported or copied with the project
+            cache = self.store.project_dir(sid) / "cache"
+            out = cache / f"rec_{_safe(str(job['id']))}"
+            job.update(recording=True, steps=0, stage="⏺ សូមធ្វើការងារក្នុងផ្ទាំង Browser")
+            try:
+                found = REC.record(url, out, width=w, height=h, state_path=self._login_file(url),
+                                   stopped=lambda: bool(job.get("stop")), cancelled=cancelled,
+                                   progress=lambda f, msg: job.update(stage=msg),
+                                   on_step=lambda n: job.update(steps=n))
+                if cancelled():
+                    raise WEB.Cancelled()
+                if not found["steps"]:
+                    raise WEB.WebsiteError("មិនមានជំហានណាត្រូវបានថតទេ (nothing was recorded)")
+            except BaseException:
+                shutil.rmtree(out, ignore_errors=True)
+                raise
+            finally:
+                job["recording"] = False
+            p = self.project(sid)
+            p.setdefault("source", {})["recording"] = {
+                **{k: found.get(k) for k in ("title", "site", "steps")}, "url": url, "aspect": aspect, "dir": out.name,
+                "warnings": [str(x) for x in found.get("warnings") or []][:20]}
+            self.store.save_project(p)
+            for old in cache.glob("rec_*"):  # pictures of the recording this one replaces
+                if old != out:
+                    shutil.rmtree(old, ignore_errors=True)
+            self.store.log_activity("website.recorded", f"ថតបាន {len(found['steps'])} ជំហាន", sid)
+
+        return {"job": self._website_job("website-record", sid, work)}
+
+    def stop_recording(self, sid: str, jid: str) -> dict[str, Any]:
+        job = self.jobs.get(jid)
+        if not job or job.get("project") != sid or not job.get("recording"):
+            raise ValueError("មិនមានការថតកំពុងដំណើរការទេ (nothing is being recorded)")
+        job["stop"] = True
+        return {"ok": True}
+
+    def save_recording(self, sid: str, raw: Any) -> dict[str, Any]:
+        """New order, labels and blur boxes. Password boxes cannot be taken away."""
+        d, rec = self._recording(sid)
+        if not isinstance(raw, list):
+            raise ValueError("Bad steps")
+        have = {s["id"]: s for s in rec["steps"]}
+        out, changed = [], []
+        for x in raw:
+            old = have.pop(str((x or {}).get("id") or ""), None) if isinstance(x, dict) else None
+            if not old:
+                continue
+            before, masks = old.get("masks") or [], [m for m in old.get("masks") or [] if m.get("why") == "password"]
+            for m in (x.get("masks") or [])[:400]:
+                rect = _rect(m.get("rect")) if isinstance(m, dict) else None
+                if rect and m.get("why") != "password":
+                    masks.append({"rect": rect, "why": str(m.get("why") or "manual")[:20], "on": bool(m.get("on", True))})
+            out.append({**old, "label": content.clean_text(x.get("label") or "").replace("\n", " ")[:120], "masks": masks})
+            if masks != before:
+                changed.append(out[-1])
+        rec["steps"] = out
+        for step in changed:  # a script made earlier must not keep the less blurred picture
+            for f in (d.get("storyboard") or {}).get("frames") or []:
+                if f.get("step") == step["id"] and Path(str(f.get("file") or "x")).is_file():
+                    shutil.copyfile(self._step_picture(sid, rec, step, True), f["file"])
+        self.store.save_project(d)
+        return d
+
+    def recording_image(self, sid: str, step_id: str, hidden: bool) -> Path:
+        _, rec = self._recording(sid)
+        step = next((s for s in rec["steps"] if s["id"] == step_id), None)
+        if not step:
+            raise KeyError("Step not found")
+        return self._step_picture(sid, rec, step, hidden)
+
+    def _step_picture(self, sid: str, rec: dict[str, Any], step: dict[str, Any], hidden: bool) -> Path:
+        folder = self.store.project_dir(sid) / "cache" / _safe(str(rec.get("dir") or ""))
+        raw = folder / Path(str(step.get("raw") or "x")).name
+        if not raw.is_file():
+            raise FileNotFoundError("រូបភាពនៃជំហាននេះបាត់ សូមថតម្តងទៀត (picture missing, record again)")
+        # a password box is always drawn, also on the "original" in the editor
+        masks = [{**m, "on": True} for m in step.get("masks") or [] if m.get("why") == "password" or (hidden and m.get("on"))]
+        if not masks:
+            return raw
+        from . import privacy
+        key = hashlib.sha1(json.dumps([masks, step.get("rect")]).encode()).hexdigest()[:12]
+        done = folder / f"{raw.stem}_hidden_{key}.png"
+        if not done.is_file():
+            part = folder / f"{uuid.uuid4().hex}.png"
+            try:
+                privacy.apply(raw, part, masks, keep=step.get("rect"))
+                part.replace(done)
+            finally:
+                part.unlink(missing_ok=True)
+        return done
+
+    def script_from_recording(self, sid: str, body: dict[str, Any]) -> dict[str, Any]:
+        """One narrated scene per step, with the blurred pictures as storyboard."""
+        from . import steps as ST
+        self._website_project(sid)
+        d, rec = self._recording(sid)
+        lang = "en" if body.get("lang") == "en" else "km"
+        try:
+            per_step = max(2.0, min(15.0, float(body.get("seconds_per_step") or 5)))
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("Bad seconds_per_step") from None
+        aspect = rec.get("aspect") if rec.get("aspect") in ASPECTS else "16:9"
+        w, h = ASPECTS[aspect]
+        self.checkpoint(sid, "before-recording-script")
+        by_id = {s["id"]: s for s in rec["steps"]}
+        name = rec["name"] = content.clean_text(body.get("title") or "").replace("\n", " ")[:100]
+        raw = ST.to_scenes(rec["steps"], lang=lang, title=name or str(rec.get("title") or ""))
+        scenes = content.normalize_scenes([{**s, "id": content.nid("sc")} for s in raw], lang)
+        shots = self.store.project_dir(sid) / "storyboard" / f"rec_{uuid.uuid4().hex[:8]}"
+        shots.mkdir(parents=True, exist_ok=True)
+        frames = []
+        for sc, src in zip(scenes, raw):
+            step = by_id[src["step"]]
+            file = shots / f"{sc['num']:03d}.png"
+            if step.get("raw"):  # without a picture the video keeps showing the one before it
+                shutil.copyfile(self._step_picture(sid, rec, step, True), file)
+            sc["duration"] = max(per_step, float(sc["duration"]))
+            frames.append({"scene_id": sc["id"], "num": sc["num"], "title": sc["title"], "prompt": sc["visual"],
+                           "file": str(file) if step.get("raw") else "", "step": step["id"], "source": "recording", "license": "website screenshot",
+                           "credit": str(step.get("url") or rec.get("url") or ""), "approved": True,
+                           "motion": "ken-burns", "transition": "dissolve",
+                           "rect": None if step["kind"] == "page" or not step.get("raw") else _rect(step.get("rect")),
+                           "click": step["kind"] in ("click", "check", "select")})
+        title = name or str(rec.get("title") or d["title"])[:120]
+        d["title"] = title
+        d["script"] = {"title": title, "scenes": scenes, "moods": [], "words": sum(len(s["text"].split()) for s in scenes),
+                       "topic": title, "source_lang": lang}
+        d["storyboard"] = {"frames": frames, "approved": True}
+        d["settings"].update({"aspect": aspect, "width": w, "height": h, "target_lang": lang, "seconds_per_step": per_step})
+        d["target_lang"] = lang
+        self.store.save_project(d)
+        for old in shots.parent.glob("rec_*"):
+            if old != shots:
+                shutil.rmtree(old, ignore_errors=True)
+        for stage in ("capture", "script", "scenes", "storyboard"):
+            self.set_stage(sid, stage, "done")
+        for stage in ("build", "render"):
+            self.set_stage(sid, stage, "pending")
+        self.store.log_activity("website.recording_script", f"សរសេរ {len(scenes)} Scene ពីជំហានដែលបានថត", sid)
+        return self.project(sid)
 
     # ------------------------------------------------------------- characters
     def detect_characters(self, sid: str) -> dict[str, Any]:
@@ -755,14 +1140,23 @@ class StudioService:
             blocks.append(f"{title}\n{text}" if title else text)
         doc.write_text("\n\n".join(blocks), encoding="utf-8")
         frames = (d.get("storyboard") or {}).get("frames") or []
-        images = {int(f.get("num") or i + 1) - 1: str(f.get("file"))
-                  for i, f in enumerate(frames)
-                  if f.get("file") and (f.get("approved") or body.get("use_unapproved"))}
+        usable = [(i, f) for i, f in enumerate(frames) if f.get("file") and (f.get("approved") or body.get("use_unapproved"))]
+        ids = {sc.get("id") for sc in scenes}
+        if any(f.get("scene_id") in ids for f in frames):  # scenes may have been moved, split or removed since
+            by_id = {f.get("scene_id"): str(f["file"]) for _, f in usable}
+            images = {i: by_id[sc["id"]] for i, sc in enumerate(scenes) if sc.get("id") in by_id}
+        else:
+            images = {int(f.get("num") or i + 1) - 1: str(f["file"]) for i, f in usable}
+        website = d.get("type") == "website"
+        if website and images:  # a scene split in two has no own screenshot: keep showing the one before it
+            last = images[min(images)]
+            for i in range(len(scenes)):
+                last = images.setdefault(i, last)
         opts = {
             "width": w, "height": h, "fps": int(settings.get("fps") or 30),
             "voice": settings.get("voice") or "m_vichet",
             "preset": settings.get("preset") or "reading",
-            "cap_style": settings.get("cap_style") or "outline",
+            "cap_style": settings.get("cap_style") or ("box" if d.get("type") == "website" else "outline"),
             "cap_anim": settings.get("cap_anim") or "karaoke",
             "cap_color": settings.get("cap_color") or "#ffffff",
             "transition": settings.get("transition") or "dissolve",
@@ -771,9 +1165,16 @@ class StudioService:
             "stock": bool(body.get("stock", False)) and not images,
             "visuals": [sc.get("visual") or sc.get("title") for sc in scenes],
             "stock_topic": d.get("title"),
-            "speak_numbers": True,
+            "speak_numbers": str(d.get("target_lang") or "km") != "en",
+            "title_secs": 3 if website else 0,  # the box would cover the page's own heading
+            "read_titles": not website,  # on a website the heading is shown, the narration already says it
             "name": name,
         }
+        if any(f.get("source") == "recording" for _, f in usable):
+            places = {f.get("scene_id"): f for _, f in usable if f.get("rect")}
+            opts["min_scene"] = float(settings.get("seconds_per_step") or 0)
+            opts["focus"] = {str(i): {"rect": places[sc["id"]]["rect"], "click": bool(places[sc["id"]].get("click"))}
+                             for i, sc in enumerate(scenes) if sc.get("id") in places}
         if images:
             opts["storyboard_images"] = {str(i): p for i, p in images.items()}
         d = self.project(sid)
