@@ -19,7 +19,7 @@ button.danger { background: #5a1f22; border-color: var(--danger); }
 button.wide { width: 100%; padding: 8px; margin-top: 8px; }
 button:disabled { opacity: .45; cursor: default; }
 .btn { display: inline-block; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; }
-select, input[type=text], input[type=number], textarea {
+select, input:not([type]), input[type=text], input[type=search], input[type=email], input[type=url], input[type=password], input[type=number], textarea {
   background: #121214; border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; width: 100%;
 }
 textarea { resize: vertical; line-height: 1.6; }
@@ -773,6 +773,26 @@ body.tl-cloning, body.tl-cloning .clip { cursor: copy !important; }
 .as-card-h { font-weight: 700; margin-bottom: 6px; }
 .as-wrap .grid2 { gap: 0 14px; }
 .as-wrap label { margin: 8px 0 3px; }
+.as-wrap label { font-size: 12.5px; font-weight: 600; color: var(--dim); margin: 12px 0 6px; letter-spacing: .01em; }
+/* One consistent field style in the AI Studio dialog: same height, dark field, soft border, focus glow. */
+.as-wrap input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
+.as-wrap select, .as-wrap textarea {
+  width: 100%; box-sizing: border-box; min-height: 40px; padding: 9px 12px;
+  background: #141417; color: var(--text); border: 1px solid #3a3a42; border-radius: 8px;
+  font-size: 14px; line-height: 1.4; transition: border-color .15s, box-shadow .15s, background .15s;
+}
+.as-wrap textarea { min-height: 110px; line-height: 1.6; resize: vertical; }
+.as-wrap select { appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239a9aa3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; }
+.as-wrap select option { background: #1f1f22; color: var(--text); }
+.as-wrap input::placeholder, .as-wrap textarea::placeholder { color: #6c6c76; opacity: 1; }
+.as-wrap input:hover, .as-wrap select:hover, .as-wrap textarea:hover { border-color: #4a4a54; }
+.as-wrap input:focus, .as-wrap select:focus, .as-wrap textarea:focus {
+  outline: none; border-color: var(--accent); background: #17171b; box-shadow: 0 0 0 3px rgba(79,140,255,.22); }
+.as-wrap input[type=number]::-webkit-inner-spin-button { opacity: .5; }
+.as-wrap > .modal-actions button { min-height: 38px; padding: 0 16px; border-radius: 8px; font-size: 14px; }
+.as-step { font-size: 13px; padding: 7px 16px; }
 @media (max-width: 720px) {
   .modal-card.as-wide { width: 96vw; max-height: 94vh; }
   .as-wrap, .modal-card.as-wide #modalBody { max-height: 94vh; }
@@ -788,3 +808,55 @@ body.tl-cloning, body.tl-cloning .clip { cursor: copy !important; }
   .topbar-quick { padding: 6px 10px; font-size: 12px; }
   .topbar-right { gap: 4px; }
 }
+/* AI Studio: suggestions from the source text */
+.as-src-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.as-ai-btn { min-height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: linear-gradient(135deg, rgba(124,92,255,.22), rgba(79,140,255,.22)); border: 1px solid rgba(124,92,255,.55); color: #d9d2ff; margin-bottom: 6px; }
+.as-ai-btn:hover { border-color: #9b85ff; color: #fff; }
+.as-ai-btn:disabled { opacity: .7; cursor: progress; }
+.as-sug:empty { display: none; }
+.as-sug { margin-top: 6px; }
+.as-sug-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border-radius: 999px; font-size: 12px;
+  background: rgba(255,214,10,.08); border: 1px dashed rgba(255,214,10,.45); color: #f3dc7a; text-align: left; }
+.as-sug-chip:hover { background: rgba(255,214,10,.16); border-style: solid; }
+.as-sug-note { color: var(--dim); font-size: 12px; margin-top: 6px; min-height: 0; }
+.as-sug-note:empty { display: none; }
+@keyframes as-filled { from { box-shadow: 0 0 0 3px rgba(255,214,10,.35); border-color: #d8b400; } to { box-shadow: none; } }
+.as-wrap .as-filled { animation: as-filled 1.2s ease-out; }
+/* AI Studio: script generation progress */
+.as-gen { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #18181c; color: var(--text); }
+.as-gen-row { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.as-gen-time { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+.as-gen-bar { height: 6px; border-radius: 99px; background: #2a2a30; overflow: hidden; }
+.as-gen-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent2), #8b7bff); transition: width .6s ease; }
+.as-gen-tip { font-size: 12px; color: var(--dim); }
+.as-spin { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid rgba(79,140,255,.25); border-top-color: var(--accent); animation: as-spin .8s linear infinite; }
+@keyframes as-spin { to { transform: rotate(360deg); } }
+.as-gen-pct { margin-left: auto; font-variant-numeric: tabular-nums; font-size: 14px; color: #fff; }
+.as-gen-sub { display: flex; gap: 14px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.as-gen-sm { padding: 8px 10px; }
+
+/* ---- process boxes in dialogs (procbox.js): pinned while the dialog scrolls, with hide / show ---- */
+.proc-box[data-proc-on] {
+  position: sticky; top: 0; z-index: 6;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 10px; margin: 6px 0; box-shadow: 0 6px 18px rgba(0,0,0,.35);
+}
+.proc-head { display: none; }
+.proc-box[data-proc-on] > .proc-head { display: flex; align-items: center; gap: 8px; min-height: 18px; margin-bottom: 4px; }
+.proc-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.proc-toggle { margin-left: auto; padding: 1px 9px; font-size: 11.5px; border-radius: 999px; background: transparent; border: 1px solid var(--line); color: var(--dim); }
+.proc-toggle:hover { color: var(--text); border-color: var(--accent); }
+/* folded: one line + a thin bar, everything else hidden */
+.proc-box.proc-min[data-proc-on] > :not(.proc-head) { display: none !important; }
+.proc-box.proc-min[data-proc-on] > .proc-head { margin-bottom: 0; }
+.proc-box.proc-min[data-proc-on] .proc-sum::after { content: ''; }
+.proc-box.proc-min[data-proc-on] { padding: 6px 10px; }
+/* AI Studio dialog: its message line already sits under the form; keep it compact there */
+#asMsg.proc-box[data-proc-on] { margin: 4px 20px 0; }
+
+/* AI Studio: step by step */
+.as-step.done::after { content: ' ✓'; color: var(--accent, #4da3ff); }
+.as-wrap > .modal-actions #asNext { min-width: 170px; }
+.as-wrap .hidden { display: none !important; }
+.as-out { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; }

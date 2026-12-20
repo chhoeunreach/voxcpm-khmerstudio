@@ -227,7 +227,9 @@ def plan(text: str, max_chars: int = 160) -> list[dict[str, str]]:
     for pi, para in enumerate(paras):
         lines = [ln for ln in para.split("\n") if ln.strip()]
         for li, line in enumerate(lines):
-            sents = [x for x in re.split(r"(?<=[។៕?!])\s*", line) if x.strip()]
+            # Latin sentence boundary too: ". " before a capital / opening quote (English text).
+            # Decimal points (3.14) and URLs are safe — they have no space after the dot.
+            sents = [x for x in re.split(r"(?<=[។៕?!])\s*|(?<=\.)\s+(?=[A-Z\u00C0-\u017F\u1780-\u17FF\u0E00-\u0E7F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u201C\u2018\"'(])", line) if x.strip()]
             for si, sent in enumerate(sents):
                 pieces = _split_long(sent, max_chars)
                 for k, piece in enumerate(pieces):

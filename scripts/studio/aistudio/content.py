@@ -5,9 +5,12 @@ No FastAPI / GPU imports here, so these functions are fast and unit-testable.
 
 from __future__ import annotations
 
+import math
 import re
 import uuid
 from typing import Any
+
+from render import CAP_ANIMS
 
 _END = re.compile(r"[។៕.!?…]['\")\]]*$")
 _DIALOGUE = re.compile(r"^\s*([^:：\n]{1,40})\s*[:：]\s*(.+)$")
@@ -40,6 +43,36 @@ def estimate_duration(text: str, lang: str = "km") -> float:
 
 def _scene_id(scene: dict[str, Any], index: int) -> str:
     return str(scene.get("id") or f"sc_{index + 1:03d}")
+
+
+def clean_caption_style(raw: Any) -> dict[str, Any]:
+    """Keep valid CaptionStyle overrides; an explicit null size restores auto sizing."""
+    if not isinstance(raw, dict):
+        return {}
+    style: dict[str, Any] = {}
+    font = raw.get("font")
+    if isinstance(font, str) and font.strip():
+        style["font"] = font.strip()
+    for key in ("color", "outlineColor", "boxColor", "hlColor"):
+        value = raw.get(key)
+        if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+            style[key] = value
+    for key in ("bold", "shadow", "box"):
+        value = raw.get(key)
+        if isinstance(value, bool):
+            style[key] = value
+    for key, low, high in (("size", 12, 200), ("letterSpacing", -10, 40), ("outline", 0, 20),
+                           ("boxPad", 0, 80), ("boxOpacity", 0, 1)):
+        value = raw.get(key)
+        if key == "size" and key in raw and value is None:
+            style[key] = None
+        elif type(value) in (int, float) and (isinstance(value, int) or math.isfinite(value)):
+            style[key] = max(low, min(high, value))
+    for key, choices in (("position", ("bottom", "middle", "top")), ("anim", CAP_ANIMS)):
+        value = raw.get(key)
+        if isinstance(value, str) and value in choices:
+            style[key] = value
+    return style
 
 
 def normalize_scenes(raw: Any, lang: str = "km") -> list[dict[str, Any]]:
@@ -79,6 +112,7 @@ def normalize_scenes(raw: Any, lang: str = "km") -> list[dict[str, Any]]:
             "image_prompt": clean_text(sc.get("image_prompt") or ""),
             "approved": bool(sc.get("approved", False)),
             "status": sc.get("status") or "draft",
+            "style": clean_caption_style(sc.get("style")),
         })
     for i, sc in enumerate(out):
         sc["num"] = i + 1
@@ -104,6 +138,9 @@ def split_scene(scene: dict[str, Any], at: str | None = None) -> tuple[dict[str,
             parts = [" ".join(sentences[:mid]), " ".join(sentences[mid:])]
     a = dict(scene)
     b = dict(scene)
+    if "style" in scene:
+        a["style"] = clean_caption_style(scene["style"])
+        b["style"] = dict(a["style"])
     a["id"], b["id"] = nid("sc"), nid("sc")
     a["text"], b["text"] = parts[0], parts[1]
     a["duration"] = estimate_duration(a["text"])

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Khmer Video Studio</title>
-<link rel="stylesheet" href="/static/style.css?v=20261214">
+<link rel="stylesheet" href="/static/style.css?v=20261220c">
 <link rel="stylesheet" href="/static/docgen.css?v=20261213">
 </head>
 <body>
@@ -223,6 +223,13 @@
         </div>
       </details>
       <label class="check"><input id="ttsNums" type="checkbox" checked> អានលេខជាពាក្យខ្មែរ (2026 → ពីរពាន់ម្ភៃប្រាំមួយ)</label>
+      <div class="tts-verify" style="margin:2px 0"><label for="ttsLang" title="របៀបអានតាមភាសា: auto = ពាក្យខ្ចី La-tin តែមួយ (Facebook, WiFi) អានជាសំឡេងខ្មែរ · ឃ្លា/ពាក្យអង់គ្លេសច្រើន អានជាអង់គ្លេស · ចិន អានតាមភាសាដើម · ភាសាផ្សេង (ថៃ វៀតណាម កូរ៉េ ជប៉ុន…) មិនអានដោយស្វ័យប្រវត្តិ — សួរមុនសិន · លេខក្នុងប្រយោគខ្មែរអានជាពាក្យខ្មែរ">🌐 ភាសាក្នុងអត្ថបទ</label>
+        <select id="ttsLang" title="auto = ឆ្លាតវៃស្គាល់ភាសា · native = អានតាមភាសាដើមទាំងអស់ · khmer = La-tin ទាំងអស់អានជាសំឡេងខ្មែរ (បុរាណ)">
+          <option value="auto" selected>🤖 ឆ្លាតវៃ (auto)</option>
+          <option value="native">🌍 តាមភាសាដើម (native)</option>
+          <option value="khmer">🇰🇭 ខ្មែរទាំងអស់ (traditional)</option>
+        </select></div>
+      <label class="check" title="ប្រយោគលាយភាសា (Hello តើអ្នក…): អានផ្នែកអង់គ្លេស ខ្មែរ ចិន ដាច់ៗពីគ្នា ដោយសំឡេងដដែល — អង់គ្លេសស្តាប់ទៅជាអង់គ្លេស ខ្មែរជាខ្មែរ · យឺតជាងបន្តិច · សាកល្បង: ផ្នែកខ្មែរខ្លីៗ អាចអានមិនច្បាស់ — ធម្មតាបិទល្អជាង"><input id="ttsLangSplit" type="checkbox"> 🔀 អានភាសានីមួយៗដាច់ពីគ្នា (សាកល្បង)</label>
       <label class="check" title="អានមួយប្រយោគពេញក្នុងមួយដង (មិនកាត់កណ្ដាលប្រយោគ) · កាត់តែត្រង់ឃ្លាធម្មជាតិ (ដកឃ្លា · ហើយ · ប៉ុន្តែ · ដើម្បី…) · ឈប់ខ្លី/វែងតាមវណ្ណយុត្តិ · ៗ ។ល។ ព.ស. កាលបរិច្ឆេទ ម៉ោង លុយ · តើ…? សំនៀងសំណួរ"><input id="ttsProsody" type="checkbox" checked> 🎼 សំនៀងខ្មែរ (ប្រយោគពេញ · ឈប់តាមវណ្ណយុត្តិ)</label>
       <div class="tts-verify"><label for="ttsVerify" title="បង្កើតច្រើនដង ហើយ AI (Whisper ខ្មែរ) ស្ដាប់ ជ្រើសយកមួយដែលច្បាស់បំផុត — ចំណាយពេលច្រើនជាង">👂 AI ស្ដាប់ពិនិត្យ</label>
         <select id="ttsVerify"><option value="0">បិទ (លឿន)</option><option value="2">២ ដង (ច្បាស់ជាង)</option><option value="3">៣ ដង (ច្បាស់បំផុត · យឺត)</option></select></div>
@@ -348,28 +355,29 @@
 <div id="toast" class="toast hidden"></div>
 <div id="ctxMenu" class="ctx hidden"></div>
 
-<script src="/static/core.js"></script>
-<script src="/static/preview.js"></script>
-<script src="/static/timeline.js"></script>
-<script src="/static/voices.js"></script>
-<script src="/static/app.js?v=20261210"></script>
-<script src="/static/templates.js"></script>
-<script src="/static/translate.js"></script>
-<script src="/static/reframe.js"></script>
-<script src="/static/audiolib.js"></script>
-<script src="/static/capstyle.js"></script>
-<script src="/static/highlights.js"></script>
-<script src="/static/batch.js"></script>
-<script src="/static/thumbnail.js"></script>
-<script src="/static/lexicon.js"></script>
-<script src="/static/stockphotos.js"></script>
-<script src="/static/fonts.js"></script>
-<script src="/static/plugins.js"></script>
-<script src="/static/aifx.js"></script>
-<script src="/static/dvprogress.js"></script>
-<script src="/static/khcheck.js"></script>
-<script src="/static/aistudio.js?v=20261214"></script>
-<script src="/static/docgen.js?v=20261213"></script>
+<script src="/static/core.js?v=20261220a"></script>
+<script src="/static/preview.js?v=20261220a"></script>
+<script src="/static/timeline.js?v=20261220a"></script>
+<script src="/static/voices.js?v=20261220a"></script>
+<script src="/static/app.js?v=20261220a"></script>
+<script src="/static/templates.js?v=20261220a"></script>
+<script src="/static/translate.js?v=20261220a"></script>
+<script src="/static/reframe.js?v=20261220a"></script>
+<script src="/static/audiolib.js?v=20261220a"></script>
+<script src="/static/capstyle.js?v=20261220a"></script>
+<script src="/static/highlights.js?v=20261220a"></script>
+<script src="/static/batch.js?v=20261220a"></script>
+<script src="/static/thumbnail.js?v=20261220a"></script>
+<script src="/static/lexicon.js?v=20261220a"></script>
+<script src="/static/stockphotos.js?v=20261220a"></script>
+<script src="/static/fonts.js?v=20261220a"></script>
+<script src="/static/plugins.js?v=20261220a"></script>
+<script src="/static/aifx.js?v=20261220a"></script>
+<script src="/static/dvprogress.js?v=20261220a"></script>
+<script src="/static/khcheck.js?v=20261220a"></script>
+<script src="/static/procbox.js?v=20261220b"></script>
+<script src="/static/aistudio.js?v=20261220e"></script>
+<script src="/static/docgen.js?v=20261220a"></script>
 <script>
   // Full AI Video Studio hub (Story → Video, Auto Editor, Dubbing) lives at /ai-studio.
   document.getElementById('btnVideoStudio')?.addEventListener('click', () => {

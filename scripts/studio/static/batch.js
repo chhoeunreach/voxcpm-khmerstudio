@@ -137,8 +137,13 @@ async function bxRun(body, list) {
       try {
         let proj = p;
         if (W !== p.width || H !== p.height) {
-          prog.textContent += ' · 📐 Reframe...';
-          proj = await bxConvert(pid, p, W, H, s => step((s.progress || 0) * 0.5));
+          const reframeLabel = `${prog.textContent} · 📐 Reframe...`;
+          const reframeStarted = performance.now();
+          prog.textContent = progressLine(null, 0, reframeLabel);
+          proj = await bxConvert(pid, p, W, H, s => {
+            prog.textContent = progressLine(s, (performance.now() - reframeStarted) / 1000, reframeLabel);
+            step((s.progress || 0) * 0.5);
+          });
         }
         if (!proj.clips.some(c => c.enabled !== false)) throw new Error('Timeline ទទេ');
         const job = (await api(`/api/projects/${pid}/export`, { method: 'POST', body: { project: proj, options: { format: 'mp4', quality: BX.quality, filename: `${proj.name}_${tag}` } } })).job;
@@ -155,11 +160,15 @@ async function bxRun(body, list) {
       done++; step();
     }
     if (BX.info && !BX.cancel) {
-      prog.textContent = `${pi + 1}/${pids.length} · ${p.name} · 📝 AI កំពុងសរសេរចំណងជើង/Hashtag...`;
+      const infoLabel = `${pi + 1}/${pids.length} · ${p.name} · 📝 AI កំពុងសរសេរចំណងជើង/Hashtag...`;
+      const infoStarted = performance.now();
+      prog.textContent = progressLine(null, 0, infoLabel);
       try {
         const job = (await api(`/api/projects/${pid}/publish-info`, { method: 'POST', body: { project: p, lang: BX.lang, unload: pi === pids.length - 1 } })).job;
         BX.job = job;
-        const st = await pollJob(job);
+        const st = await pollJob(job, s => {
+          prog.textContent = progressLine(s, (performance.now() - infoStarted) / 1000, infoLabel);
+        });
         if (st.status !== 'done') throw new Error(st.error || 'AI failed');
         row.append(bxInfoCard(st.result));
       } catch (e) {

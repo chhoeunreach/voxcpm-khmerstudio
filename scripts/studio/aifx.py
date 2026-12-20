@@ -418,7 +418,9 @@ def plan(scenes: list[dict[str, Any]], items: list[dict[str, Any]], style: str =
                               *(_scene_line(k + j, s) for j, s in enumerate(part)),
                               (f"Use the look {next((a for a, r in alias.items() if r == model_look), '')}." if model_look else "")])
             import dubfit as DF
-            raw = DF.chat(sysmsg, user, max_new_tokens=70 * len(part) + 60)
+            lo = 0.1 + 0.85 * k / len(scenes)
+            with DF.progress_span(job, lo, 0.1 + 0.85 * min(1.0, (k + len(part)) / len(scenes)), "🎬 Choosing looks"):
+                raw = DF.chat(sysmsg, user, max_new_tokens=70 * len(part) + 60)
             d = _parse(raw)
             lk = _pick(d.get("look"), alias, "L")
             if lk and lk in looks and model_look is None:

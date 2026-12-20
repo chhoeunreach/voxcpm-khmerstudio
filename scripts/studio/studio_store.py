@@ -25,7 +25,10 @@ def _slug(name: str) -> str:
 
 
 def new_id(name: str = "") -> str:
-    return f"{time.strftime('%Y%m%d_%H%M%S')}_{_slug(name)[:24]}_{uuid.uuid4().hex[:6]}"
+    # the id is also a folder name and must pass _project_dir's check: Latin letters and digits only
+    # (a Khmer name such as "កសិករក្រីក្រ" keeps its full name in project["name"], not in the id)
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", _slug(name)).strip("-")[:24] or "project"
+    return f"{time.strftime('%Y%m%d_%H%M%S')}_{ascii_part}_{uuid.uuid4().hex[:6]}"
 
 
 def default_project(name: str = "", project_type: str = "story_to_video") -> dict[str, Any]:
@@ -135,4 +138,8 @@ def delete_project(projects_dir: Path, pid: str) -> bool:
     if not path.exists():
         return False
     path.unlink()
+    try:  # the folder may also hold a timeline project: remove it only when nothing else is left
+        path.parent.rmdir()
+    except OSError:
+        pass
     return True

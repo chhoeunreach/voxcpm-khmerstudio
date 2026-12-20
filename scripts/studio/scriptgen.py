@@ -220,9 +220,9 @@ def write(topic: str, lang: str = "km", seconds: float = 60, tone: str = "educat
 
     def stage(s: str, p: float) -> None:
         if job is not None:
-            job.update(stage=s, progress=p)
             if job.get("cancel"):
                 raise RuntimeError("cancelled")
+            job.update(stage=s, progress=max(p, float(job.get("progress") or 0)))
 
     topic = re.sub(r"\s+", " ", topic or "").strip()
     if not topic:
@@ -234,8 +234,9 @@ def write(topic: str, lang: str = "km", seconds: float = 60, tone: str = "educat
         read = topic_en.strip()
     elif _lang_of(topic) == "km":
         stage("translate", 0.05)
-        llm_read = DF.chat("Translate the Khmer text to English. Reply with the English translation only.", topic,
-                           max_new_tokens=60)
+        with DF.progress_span(job, 0.05, 0.12, "🌐 Reading the topic"):
+            llm_read = DF.chat("Translate the Khmer text to English. Reply with the English translation only.", topic,
+                               max_new_tokens=60)
         read, topic_score, _ = TR.khmer_to_english(topic, mt_model, [llm_read.strip().strip('"')])
     n_scenes = max(3, min(14, round(seconds / 9)))
     words = round(seconds * (WORDS_PER_SEC if lang != "km" else KM_WORDS_PER_SEC))
@@ -244,7 +245,8 @@ def write(topic: str, lang: str = "km", seconds: float = 60, tone: str = "educat
             f"in {n_scenes} scenes (about {max(8, words // n_scenes)} words each).")
     per = max(8, words // n_scenes)
     budget = min(3000, int(words * 2.6) + 300)
-    raw = DF.chat(SYSTEM.format(tone=tone_txt, lang="English", per=per), user, max_new_tokens=budget, temperature=variety)
+    with DF.progress_span(job, 0.15, 0.45, "🤖 Writing the script"):
+        raw = DF.chat(SYSTEM.format(tone=tone_txt, lang="English", per=per), user, max_new_tokens=budget, temperature=variety)
     info = _parse(raw)
     if not info["scenes"]:
         raise RuntimeError("AI មិនបានសរសេរ Script ត្រឹមត្រូវ — សូមសាកម្តងទៀត ឬសរសេរប្រធានបទឱ្យច្បាស់ជាងនេះ")
@@ -257,7 +259,8 @@ def write(topic: str, lang: str = "km", seconds: float = 60, tone: str = "educat
         stage("ai", 0.45)
         per2 = max(per, round(words / len(info["scenes"])))
         draft = json.dumps({"title": info["title"], "scenes": info["scenes"]}, ensure_ascii=False)
-        longer = _parse(DF.chat(EXPAND.format(per=per2), f"Topic: {read}\n{draft}", max_new_tokens=budget))
+        with DF.progress_span(job, 0.45, 0.58, "🤖 Making the scenes longer"):
+            longer = _parse(DF.chat(EXPAND.format(per=per2), f"Topic: {read}\n{draft}", max_new_tokens=budget))
         if len(longer["scenes"]) >= len(info["scenes"]) * 0.8 and count(longer["scenes"]) > count(info["scenes"]):
             for a, b in zip(longer["scenes"], info["scenes"]):
                 a["title"] = a["title"] or b["title"]
@@ -279,16 +282,21 @@ def write(topic: str, lang: str = "km", seconds: float = 60, tone: str = "educat
         extra = {}
         if _lang_of(topic) == "km" and 0 < len(read.split()) <= 4 and topic_score >= 0.4:
             extra[read.strip().rstrip(".")] = _clean_km_title(topic)  # the topic's own Khmer name
-        res = TR.best_sentences([gloss(t, extra) for t in flat], "km", mt_model, job=job)
+        with DF.progress_span(job, 0.6, 0.8, "🌐 Translating to Khmer"):
+            res = TR.best_sentences([gloss(t, extra) for t in flat], "km", mt_model, job=job)
+        if job is not None and job.get("cancel"):  # the translator stops early on cancel: don't use half a result
+            raise RuntimeError("cancelled")
         # sentences the translator got wrong: the AI rewrites them in simpler words, the best try wins
         k = len(scenes)
         weak = [i for i, (_, sc) in enumerate(res) if flat[i] and sc < 0.45]
         if weak:
             stage("fix", 0.8)
-            alts = _simpler([flat[i] for i in weak])
+            with DF.progress_span(job, 0.8, 0.9, "🛠 Simpler wording", calls=(len(weak) + 7) // 8):
+                alts = _simpler([flat[i] for i in weak])
             tries = [(i, a) for i, al in zip(weak, alts) for a in al if i > k or len(a.split()) <= 8]
             if tries:
-                again = TR.best_sentences([gloss(a, extra) for _, a in tries], "km", mt_model, job=job)
+                with DF.progress_span(job, 0.9, 0.98, "🌐 Translating again"):
+                    again = TR.best_sentences([gloss(a, extra) for _, a in tries], "km", mt_model, job=job)
                 for (i, a), (km, sc) in zip(tries, again):
                     if sc > res[i][1] + 0.1:
                         res[i] = (km, sc)

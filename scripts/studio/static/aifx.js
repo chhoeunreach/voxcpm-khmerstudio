@@ -48,6 +48,7 @@ async function aifxPlan(pid, style, onProg, isAlive = () => true) {
     if (!isAlive()) { api(`/api/jobs/${job}/cancel`, { method: 'POST' }).catch(() => {}); throw new Error('cancelled'); }
     let st;
     try { st = await api(`/api/jobs/${job}`); } catch { continue; }
+    if (!st) continue;
     if (st.status === 'running') { onProg?.(st); continue; }
     if (st.status === 'done') return st.result;
     throw new Error(st.error || st.status);
@@ -188,11 +189,12 @@ async function openAiFx() {
     body.querySelector('#afxReview').innerHTML = '';
     const pr = body.querySelector('#afxProg');
     pr.classList.remove('hidden');
+    const started = performance.now();
     const show = st => {
       pr.querySelector('.progress > div').style.width = `${Math.round((st.progress || 0) * 100)}%`;
-      body.querySelector('#afxStage').textContent = AIFX_STAGES[st.stage] || st.stage || '';
+      body.querySelector('#afxStage').textContent = progressLine(st, (performance.now() - started) / 1000, AIFX_STAGES[st.stage] || st.stage);
     };
-    show({ progress: 0.03, stage: 'load' });
+    show({ stage: 'load' });
     try {
       await saveNow();
       AIFX.plan = await aifxPlan(S.pid, body.querySelector('#afxStyle').value, show, alive);
@@ -224,8 +226,11 @@ async function aifxAuto(pid) {
   if (typeof applyPackItem !== 'function' || S.pid !== pid) return;
   const prev = $('#toast').classList.contains('hidden') ? '' : $('#toast').textContent;
   const prevErr = $('#toast').classList.contains('error');
+  const started = performance.now();
   try {
-    const plan = await aifxPlan(pid, 'auto', null, () => S.pid === pid);
+    const plan = await aifxPlan(pid, 'auto', st => {
+      toast(progressLine(st, (performance.now() - started) / 1000, `✨ AI Effect · ${AIFX_STAGES[st.stage] || st.stage || ''}`), false, 1800);
+    }, () => S.pid === pid);
     if (S.pid !== pid || !plan.scenes.length) return;
     const { done, errs } = await aifxApply(plan.scenes);
     toast(`✨ AI បានដាក់ ${aifxSummary(done) || 'Effect'} (Ctrl+Z ដើម្បីដកចេញ)${prev ? ` · ${prev}` : ''}${errs.length ? ` · ⚠ ${errs[0]}` : ''}`,

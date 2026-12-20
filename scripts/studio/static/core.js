@@ -24,6 +24,22 @@ const S = {
 };
 
 /* ---------------------------------------------------------------- API */
+/* One line of real progress for a running job: "45% · ✍ writing · 410 tokens · 25 tok/s · ~1m 10s left".
+   job.progress is 0..1, job.detail is what the server is doing right now; elapsed is seconds so far. */
+function fmtJobDur(s) {
+  s = Math.max(0, Math.round(s));
+  return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`;
+}
+function jobPct(j) { return Math.max(0, Math.min(100, Math.round((Number(j && j.progress) || 0) * 100))); }
+function jobLeft(j, elapsed) {
+  const p = Number(j && j.progress) || 0;
+  if (p < 0.08 || p >= 1 || elapsed < 4) return '';
+  return `~${fmtJobDur(elapsed / p * (1 - p))} left`;
+}
+function progressLine(j, elapsed, label = '') {
+  return [`${jobPct(j)}%`, label, j && j.detail, fmtJobDur(elapsed || 0), jobLeft(j, elapsed || 0)].filter(Boolean).join(' · ');
+}
+
 async function api(path, opts = {}) {
   const o = { ...opts };
   if (o.body && !(o.body instanceof FormData)) {

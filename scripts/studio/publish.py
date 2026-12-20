@@ -106,8 +106,9 @@ def make(project: dict[str, Any], out_lang: str | None = None, mt_model: str = "
     write_in = "en" if out_lang in ("km",) or out_lang in DF.NO_LLM else out_lang
     if job is not None:
         job["stage"] = "ai"
-    raw = DF.chat(SYSTEM.replace("{lang}", LANG_EN.get(write_in, "English")),
-                  f"Video name: {name}\nVideo text: {read}", max_new_tokens=320)
+    with DF.progress_span(job, 0.2, 0.8, "🤖 Writing title & description"):
+        raw = DF.chat(SYSTEM.replace("{lang}", LANG_EN.get(write_in, "English")),
+                      f"Video name: {name}\nVideo text: {read}", max_new_tokens=320)
     info = _parse(raw)
     if not info["title"]:
         info["title"] = name[:70]

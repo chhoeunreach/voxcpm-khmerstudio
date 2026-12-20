@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from jobprogress import progress_span, report as _report
+
 # code -> Khmer label, NLLB-200 code. Codes are Whisper's language codes.
 LANGS: dict[str, dict[str, str]] = {
     "km": {"label": "ខ្មែរ", "nllb": "khm_Khmr"},
@@ -191,6 +193,8 @@ def _translate_flat(texts: list[str], src: str, tgt: str, size: str, job: dict[s
                 out[i] = _tidy(t, tgt)
             if job is not None:
                 job["mt_done"] = job.get("mt_done", 0) + len(part)
+            done = min(len(todo), k + len(part))
+            _report(done / len(todo), f"{done}/{len(todo)} sentences")
     return out
 
 
@@ -264,8 +268,11 @@ def best_sentences(sents: list[str], tgt: str = "km", size: str = "1.3B", n: int
                 cands[i] = seen or [_tidy(d2[j], tgt)]
             if job is not None:
                 job["mt_done"] = job.get("mt_done", 0) + len(part)
+            done = min(len(todo), k + len(part))
+            _report(0.7 * done / len(todo), f"{done}/{len(todo)} sentences")
     flat = [c for cs in cands for c in cs]
-    back = _translate_flat(flat, tgt, "en", size, job, 16)
+    with progress_span(None, 0.7, 1.0, "checking"):  # each translation back into English, to pick the best
+        back = _translate_flat(flat, tgt, "en", size, job, 16)
     out, pos = [], 0
     for snt, cs in zip(sents, cands):
         if not cs:

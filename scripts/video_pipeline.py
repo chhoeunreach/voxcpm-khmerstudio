@@ -7,6 +7,8 @@ import json
 import shutil
 import subprocess
 import sys
+
+import numpy as np
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +81,9 @@ def generate_batch_audio(
         for key in ("style", "cfg_value", "inference_timesteps", "prompt_text"):
             if key in scene:
                 item[key] = scene[key]
+        lm = scene.get("lang_mode") or getattr(args, "lang_mode", None)
+        if lm:
+            item["lang_mode"] = lm
         for path_key in ("reference_wav", "prompt_wav"):
             if scene.get(path_key):
                 p = Path(scene[path_key])
@@ -158,7 +163,20 @@ def render_scene_clip(
     ext = media_path.suffix.lower() if media_rel else ""
 
     if not media_rel or not media_path.exists():
-        raise FileNotFoundError(f"Scene '{scene.get('id', '?')}' media not found: {media_path}")
+        # Fallback: generate a gradient background so text-only storyboards still render.
+        try:
+            from PIL import Image
+
+            media_path = out_clip.with_suffix(".bg.png")
+            y = np.linspace(0, 1, height, dtype=np.float32)[:, None]
+            top, bottom = np.array([20, 30, 60]), np.array([5, 8, 20])
+            rows = (top * (1 - y) + bottom * y).astype(np.uint8)
+            img = np.repeat(rows[:, None, :], width, axis=1).reshape(height, width, 3)
+            Image.fromarray(img).save(media_path)
+            media_rel = str(media_path)
+            ext = media_path.suffix.lower()
+        except Exception:
+            raise FileNotFoundError(f"Scene '{scene.get('id', '?')}' media not found: {media_path}")
 
     if ext in IMAGE_EXTS:
         cmd.extend(["-loop", "1", "-t", f"{total_dur:.3f}", "-i", str(media_path)])
@@ -361,6 +379,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
     parser.add_argument("--no-optimize", action="store_true")
     parser.add_argument("--burn-subtitles", action="store_true")
+    parser.add_argument("--lang-mode", choices=["auto", "native", "khmer"], default=None,
+                        help="Language reading policy for mixed-language text (auto|native|khmer)")
     parser.add_argument("--skip-tts", action="store_true", help="Reuse existing WAV files")
     parser.add_argument("--dry-run", action="store_true", help="Print commands without running")
     return parser.parse_args()

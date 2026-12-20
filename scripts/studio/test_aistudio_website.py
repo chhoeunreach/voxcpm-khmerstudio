@@ -174,6 +174,30 @@ class WebsiteFlow(unittest.TestCase):
         self.svc.website_forget_login(self.sid, "http://localhost:8000")
         self.assertFalse(self.svc.website_login_state(self.sid, "http://localhost:8000")["saved"])
 
+    def test_typed_password_is_used_once_and_kept_nowhere(self):
+        seen = {}
+
+        def sign_in(url, state_path, **kw):
+            seen.update(kw)
+            if kw["user"] == "bad":
+                raise website.WebsiteError("no")
+            state_path.parent.mkdir(parents=True, exist_ok=True)
+            state_path.write_text("{}")
+        body = {"url": "http://localhost:8000", "user": " admin ", "password": " Pa55-word "}
+        with mock.patch.object(website, "sign_in", sign_in):
+            with self.assertRaises(ValueError):
+                self.svc.website_login(self.sid, {**body, "password": ""})
+            self.assertEqual(self.wait(self.svc.website_login(self.sid, {**body, "user": "bad"}))["status"], "error")
+            self.assertFalse(self.svc.website_login_state(self.sid, body["url"])["saved"])
+            job = self.wait(self.svc.website_login(self.sid, body))
+        self.assertEqual(job["status"], "done")
+        self.assertEqual((seen["user"], seen["password"]), ("admin", " Pa55-word "))
+        self.assertTrue(self.svc.website_login_state(self.sid, body["url"])["saved"])
+        self.assertNotIn("Pa55", repr(self.ctx["jobs"]))
+        for f in Path(self.tmp.name).rglob("*"):
+            if f.is_file():
+                self.assertNotIn(b"Pa55", f.read_bytes(), f)
+
     def test_scan_then_video_from_chosen_pages(self):
         home = "http://pos.local/"
         found = {"url": home, "final_url": "https://pos.local/home", "title": "POS", "site": "POS", "login_page": False,

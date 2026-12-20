@@ -778,6 +778,7 @@ async function wrecStartRecording(p, disabled) {
     if (inp) inp.focus();
     return;
   }
+  if (webLoginFirst(sid, false, p, (proj) => wrecStartRecording(proj, false))) return;
 
   wrecState.busy = true;
   render();

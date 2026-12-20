@@ -34,6 +34,10 @@ async function api(path, { method = 'GET', body, form } = {}) {
   }
   const res = await fetch(API + path, opt);
   const data = await res.json().catch(() => ({ detail: res.statusText }));
+  // FastAPI's own words for an address it does not know: this page is newer than the running server
+  if ((res.status === 404 && data.detail === 'Not Found') || (res.status === 405 && data.detail === 'Method Not Allowed')) {
+    throw new Error('Studio កំពុងរត់កូដចាស់។ សូមបិទ Studio ទាំងស្រុង រួចបើក start_studio.bat ម្តងទៀត។ (Restart Studio: the running server is older than this page)');
+  }
   if (!res.ok) throw new Error(data.detail || res.detail || res.statusText || 'Request failed');
   return data;
 }
@@ -218,13 +222,47 @@ function jobIdFrom(res) {
   return res.job_id || res.id || null;
 }
 
+function fmtSecs(s) {
+  s = Math.max(0, Math.round(s));
+  return s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`;
+}
+
+/* the job bar can be folded into the ⏳ chip in the top bar (remembered), and shown again from it */
+const jobBarHidden = {
+  get() { try { return localStorage.getItem('aistudio.jobbar.hidden') === '1'; } catch { return false; } },
+  set(v) { try { localStorage.setItem('aistudio.jobbar.hidden', v ? '1' : '0'); } catch { /* private window */ } },
+};
+document.addEventListener('DOMContentLoaded', () => {
+  const bar = document.getElementById('jobbar');
+  const chip = document.getElementById('jobChip');
+  const hide = document.getElementById('jobHide');
+  if (hide) hide.onclick = () => { jobBarHidden.set(true); bar.classList.remove('on'); chip.classList.add('folded'); };
+  if (chip) {
+    chip.style.cursor = 'pointer';
+    chip.onclick = () => {
+      if (!S.job) return;
+      const show = !bar.classList.contains('on');
+      jobBarHidden.set(!show);
+      bar.classList.toggle('on', show);
+      chip.classList.toggle('folded', !show);
+    };
+  }
+});
+
 function showJob(j) {
   const bar = document.getElementById('jobbar');
   const chip = document.getElementById('jobChip');
   if (!j) { bar.classList.remove('on'); chip.classList.add('hidden'); return; }
-  bar.classList.add('on');
+  bar.classList.toggle('on', !jobBarHidden.get());
+  chip.classList.toggle('folded', jobBarHidden.get());
+  chip.title = jobBarHidden.get() ? 'Click to show the progress bar' : 'Click to hide the progress bar';
   const pct = Math.round((Number(j.progress) || 0) * 100);
-  document.getElementById('jobText').textContent = `${j.stage || j.kind || 'job'} · ${j.status || 'running'}${j.error ? ' · ' + j.error : ''}`;
+  if (S.jobT0 == null || S.jobT0.id !== j.id) S.jobT0 = { id: j.id, t: Date.now() };
+  const secs = (Date.now() - S.jobT0.t) / 1000;
+  const p = Number(j.progress) || 0;
+  const left = p >= 0.08 && p < 1 && secs >= 4 ? ` · ~${fmtSecs(secs / p * (1 - p))} left` : '';
+  document.getElementById('jobText').textContent =
+    `${pct}% · ${j.stage || j.kind || 'job'}${j.detail ? ' · ' + j.detail : ''} · ${fmtSecs(secs)}${left}${j.error ? ' · ' + j.error : ''}`;
   document.getElementById('jobProgress').style.width = pct + '%';
   chip.classList.remove('hidden');
   chip.textContent = `⏳ ${pct}%`;
@@ -573,7 +611,7 @@ async function secStory() {
   if (!S.project || S.project.type !== 'story') {
     return flowPicker('story', '📖 AI Story → Video',
       'Type a topic or import a document, let the local LLM write scenes, detect characters, plan a storyboard, then build a real timeline with Khmer narration and captions.',
-      'The local Qwen model runs on this computer; no API key required.');
+      'Bionic (LM Studio) on this computer writes the script — local Qwen when Bionic is off. No API key required.');
   }
   const p = S.project;
   const script = p.script || {};
@@ -675,82 +713,604 @@ async function secStory() {
   });
 }
 
+/* ---------------------------------------------------------------- P0 helpers: caption style · fonts · voice samples */
+/* Caption style (Contract 3). Effective style of a scene = {...CAP_DEFAULTS, ...settings.caption, ...scene.style}. */
+const CAP_DEFAULTS = {
+  font: 'Kantumruy Pro', size: null, color: '#ffffff', bold: true, letterSpacing: 0,
+  outline: 4, outlineColor: '#000000', shadow: true,
+  box: false, boxColor: '#000000', boxOpacity: 0.6, boxPad: 14,
+  position: 'bottom', anim: 'karaoke', hlColor: '#ffd60a',
+};
+const CAP_KEYS = Object.keys(CAP_DEFAULTS);
+const CAP_AUTO_SIZE = 56; // what "auto" looks like at 1080p, for the preview only
+const CAP_ANIMS = [
+  ['none', 'None · គ្មាន'], ['karaoke', 'Karaoke (fill as spoken)'], ['highlight', 'Highlight current word'],
+  ['reveal', 'Reveal word by word'], ['revealhl', 'Reveal + highlight'], ['pop', 'Pop current word'], ['pill', 'Pill behind current word'],
+];
+const CAP_PRESETS = [
+  { id: 'outline', name: 'Outline white', style: { color: '#ffffff', bold: true, letterSpacing: 0, outline: 4, outlineColor: '#000000', shadow: true, box: false, anim: 'none', position: 'bottom' } },
+  { id: 'karaoke', name: 'Yellow karaoke', style: { color: '#ffffff', bold: true, letterSpacing: 0, outline: 4, outlineColor: '#000000', shadow: true, box: false, anim: 'karaoke', hlColor: '#ffd60a', position: 'bottom' } },
+  { id: 'blackbox', name: 'Black box', style: { color: '#ffffff', bold: true, letterSpacing: 0, outline: 0, shadow: false, box: true, boxColor: '#000000', boxOpacity: 0.7, boxPad: 16, anim: 'none', position: 'bottom' } },
+  { id: 'news', name: 'News bar (blue box)', style: { color: '#ffffff', bold: true, letterSpacing: 0.5, outline: 0, shadow: false, box: true, boxColor: '#0b3d91', boxOpacity: 0.92, boxPad: 18, anim: 'none', position: 'bottom' } },
+  { id: 'minimal', name: 'Minimal', style: { color: '#ffffff', bold: false, letterSpacing: 0.5, outline: 0, shadow: true, box: false, anim: 'none', position: 'bottom' } },
+];
+const P0_ASPECT = { '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350] };
+const P0_SAMPLE = 'Hello 你好 សួស្តី! តើអ្នកសុខសប្បាយជាទេ?';
+let P0_FONTS = null;
+const P0_FACES = new Set();
+let P0_UID = 0;
+let P0_AUDIO = null;
+const p0uid = (pre) => `${pre}${++P0_UID}_`;
+const p0Hex = (v, d = '#000000') => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : d);
+function p0Rgba(hex, a) {
+  const n = parseInt(p0Hex(hex).slice(1), 16);
+  const al = Number.isFinite(Number(a)) ? Math.max(0, Math.min(1, Number(a))) : 0.6;
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${al})`;
+}
+const p0Lum = (hex) => { const n = parseInt(p0Hex(hex).slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+
+/* Word / grapheme segmentation that understands Khmer (no spaces between words). */
+function p0Segs(text, granularity = 'word') {
+  const t = String(text || '');
+  try {
+    if (window.Intl && Intl.Segmenter) {
+      return [...new Intl.Segmenter('km', { granularity }).segment(t)].map((s) => ({ t: s.segment, w: granularity === 'grapheme' || !!s.isWordLike }));
+    }
+  } catch { /* fall back below */ }
+  return t.split(/(\s+)/).filter(Boolean).map((x) => ({ t: x, w: /\S/.test(x) }));
+}
+/* Spoken-duration estimate, like aistudio/content.py estimate_duration but also right for mixed-language text. */
+function p0Est(text, lang) {
+  const t = String(text || '').trim();
+  if (!t) return 0;
+  // mixed Khmer / English / Chinese text: Khmer by syllables (~3 code points), other words at 2.4/s
+  const syl = Math.floor((t.match(/[\u1780-\u17FF]/g) || []).length / 3);
+  const words = t.replace(/[\u1780-\u17FF]+/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  return Math.round(Math.max(1, syl / 2.6 + words / 2.4) * 100) / 100;
+}
+function p0Snip(text, n = 80) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  const first = t.split(/(?<=[។៕.!?])\s*/)[0] || t;
+  const g = p0Segs(first, 'grapheme');
+  return g.length > n ? g.slice(0, n).map((x) => x.t).join('') + '…' : first;
+}
+
+/* Fonts from the main server: Khmer fonts first. Each chosen family is loaded once via @font-face. */
+async function p0Fonts() {
+  if (P0_FONTS) return P0_FONTS;
+  try {
+    const f = (await rawApi('/api/fonts')).fonts || {};
+    P0_FONTS = Object.keys(f).map((name) => ({ name, khmer: !!(f[name] && f[name].khmer) }))
+      .sort((a, b) => (Number(b.khmer) - Number(a.khmer)) || a.name.localeCompare(b.name));
+  } catch { P0_FONTS = []; }
+  return P0_FONTS;
+}
+function p0FontStack(name) {
+  const n = String(name || '').replace(/["\\<>]/g, '');
+  if (!n) return 'var(--font)';
+  if (!P0_FACES.has(n) && (P0_FONTS || []).some((f) => f.name === n)) {
+    P0_FACES.add(n);
+    const st = document.createElement('style');
+    st.textContent = `@font-face{font-family:"p0 ${n}";src:url("/api/fonts/file/${encodeURIComponent(n)}");font-display:swap}`;
+    document.head.appendChild(st);
+  }
+  return `"p0 ${n}", "${n}", var(--font)`;
+}
+
+/* Project default caption style: built-in defaults ← old cap_style/cap_color settings ← settings.caption. */
+function capProject(settings) {
+  const s = settings || {};
+  const legacy = {};
+  if (s.cap_style === 'box') Object.assign(legacy, { box: true, outline: 0, shadow: false });
+  if (s.cap_color) legacy.color = s.cap_color;
+  if (s.cap_anim) legacy.anim = s.cap_anim;
+  if (s.hl_color) legacy.hlColor = s.hl_color;
+  const cap = s.caption && typeof s.caption === 'object' ? s.caption : {};
+  return { ...CAP_DEFAULTS, ...legacy, ...capClean(cap) };
+}
+function capClean(st) {
+  const o = {};
+  CAP_KEYS.forEach((k) => { if (st && st[k] !== undefined) o[k] = st[k]; });
+  return o;
+}
+/* Only the keys of `full` that differ from `base` (what a scene override stores). */
+function capDiff(full, base) {
+  const o = {};
+  CAP_KEYS.forEach((k) => {
+    const a = full[k]; const b = base[k];
+    const same = (typeof a === 'number' && typeof b === 'number') ? Math.abs(a - b) < 1e-6 : a === b;
+    if (!same && a !== undefined) o[k] = a;
+  });
+  return o;
+}
+
+/* Live caption preview: renders `text` in a simulated video frame, scaled exactly like the renderer
+   (size is px at 1080p, scaled by min(W,H)/1080, then by preview width / W). */
+const P0_RO = ('ResizeObserver' in window) ? new ResizeObserver((ents) => ents.forEach((e) => p0Draw(e.target))) : null;
+function capPreview(frame, st, text, aspect, zoom = 1) {
+  if (!frame) return;
+  frame._p0 = { st, text, aspect, zoom };
+  if (P0_RO && !frame._p0obs) { P0_RO.observe(frame); frame._p0obs = true; }
+  p0Draw(frame);
+}
+/* Match the video render: letter spacing would tear Khmer (and other joined scripts) apart, so
+   for those it widens the gaps between words instead, and tighter spacing is ignored. */
+const P0_JOINED = /[\u0600-\u06ff\u0900-\u0dff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u19e0-\u19ff]/;
+function p0Spacing(ls, text, px) {
+  if (!ls) return '';
+  if (!P0_JOINED.test(text)) return `letter-spacing:${px(ls)}`;
+  return ls > 0 ? `word-spacing:${px(ls * 3)}` : '';
+}
+function p0Draw(frame) {
+  const d = frame._p0;
+  if (!d) return;
+  const [W, H] = P0_ASPECT[d.aspect] || P0_ASPECT['16:9'];
+  frame.style.aspectRatio = `${W} / ${H}`;
+  frame.classList.toggle('tall', H > W);
+  const k = (frame.clientWidth || 0) / W;
+  if (!k) return;
+  const st = { ...CAP_DEFAULTS, ...d.st };
+  const u = k * (Math.min(W, H) / 1080) * (d.zoom || 1);
+  const px = (v) => `${Math.round(v * u * 100) / 100}px`;
+  const size = Number(st.size) > 0 ? Number(st.size) : CAP_AUTO_SIZE;
+  const segs = p0Segs(d.text || P0_SAMPLE);
+  const wl = segs.map((s, i) => (s.w ? i : -1)).filter((i) => i >= 0);
+  const cur = wl.length ? wl[Math.min(wl.length - 1, Math.floor(wl.length * 0.4))] : -1;
+  const hl = p0Hex(st.hlColor, CAP_DEFAULTS.hlColor);
+  const words = segs.map((s, i) => {
+    let css = '';
+    let cls = 'p0-cap-w';
+    if (st.anim === 'karaoke' && i <= cur) css = `color:${hl}`;
+    else if ((st.anim === 'highlight' || st.anim === 'revealhl') && i === cur) css = `color:${hl}`;
+    if ((st.anim === 'reveal' || st.anim === 'revealhl') && i > cur) css += ';opacity:0';
+    if (st.anim === 'pop' && i === cur) cls += ' pop';
+    if (st.anim === 'pill' && i === cur) css = `background:${hl};color:${p0Lum(hl) > 0.6 ? '#000' : '#fff'};border-radius:.35em;padding:0 .15em`;
+    return `<span class="${cls}" style="${css}">${esc(s.t)}</span>`;
+  }).join('');
+  const ol = Number(st.outline) || 0;
+  const txt = [
+    `font-family:${p0FontStack(st.font)}`, `font-size:${px(size)}`, `font-weight:${st.bold ? 700 : 400}`,
+    p0Spacing(Number(st.letterSpacing) || 0, d.text || P0_SAMPLE, px), `color:${p0Hex(st.color, '#ffffff')}`,
+    ol > 0 ? `-webkit-text-stroke:${px(ol * 2)} ${p0Hex(st.outlineColor)};paint-order:stroke fill` : '',
+    st.shadow ? `text-shadow:${px(2)} ${px(3)} ${px(5)} rgba(0,0,0,.8)` : '',
+    st.box ? `background:${p0Rgba(st.boxColor, st.boxOpacity)};padding:${px(Number(st.boxPad) || 0)};border-radius:${px(6)}` : '',
+  ].filter(Boolean).join(';');
+  const pos = ['top', 'middle', 'bottom'].includes(st.position) ? st.position : 'bottom';
+  frame.innerHTML = `<div class="p0-cap-pos ${pos}"><div class="p0-cap-line" style="line-height:${st.box ? 1.75 : 1.5}"><span class="p0-cap-txt" style="${esc(txt)}">${words}</span></div></div>`;
+}
+
+/* The reusable caption-style form (project default and per-scene override).
+   onChange(fullStyle) fires on every edit; returns {get(), set(style)}. */
+function captionStyleForm(container, value, onChange, opts = {}) {
+  const u = p0uid('cf');
+  let cur = { ...CAP_DEFAULTS, ...(value || {}) };
+  const fonts = P0_FONTS || [];
+  const kh = fonts.filter((f) => f.khmer);
+  const other = fonts.filter((f) => !f.khmer);
+  const fo = (list) => list.map((f) => `<option value="${esc(f.name)}">${esc(f.name)}</option>`).join('');
+  const missing = cur.font && !fonts.some((f) => f.name === cur.font)
+    ? `<option value="${esc(cur.font)}">${esc(cur.font)} (not installed)</option>` : '';
+  const color = (k, label) => `<div class="p0-f"><label for="${u}${k}">${label}</label>
+      <div class="p0-color"><input type="color" id="${u}${k}" data-k="${k}"><code data-hex="${k}"></code></div></div>`;
+  const range = (k, label, min, max, step) => `<div class="p0-f"><label for="${u}${k}">${label}<output data-out="${k}"></output></label>
+      <input type="range" id="${u}${k}" data-k="${k}" min="${min}" max="${max}" step="${step}"></div>`;
+  container.innerHTML = `
+    <div class="p0-capform ${opts.compact ? 'compact' : ''}">
+      <div class="p0-presets" role="group" aria-label="Caption presets · គំរូរចនាប័ទ្ម">
+        ${CAP_PRESETS.map((p) => `<button type="button" class="p0-swatch" data-preset="${p.id}" aria-pressed="false" title="Apply “${esc(p.name)}”">
+          <span class="p0-cap-frame" data-swatch="${p.id}" aria-hidden="true"></span><span class="nm">${esc(p.name)}</span></button>`).join('')}
+      </div>
+      <div class="p0-fsets">
+        <fieldset class="p0-fs"><legend>Text · អក្សរ</legend>
+          <div class="p0-f"><label for="${u}font">Font · ពុម្ពអក្សរ</label>
+            <select id="${u}font" data-k="font">${missing}${kh.length ? `<optgroup label="Khmer fonts · ពុម្ពខ្មែរ">${fo(kh)}</optgroup>` : ''}${other.length ? `<optgroup label="Other fonts">${fo(other)}</optgroup>` : ''}${!fonts.length && !missing ? `<option value="${esc(cur.font)}">${esc(cur.font)}</option>` : ''}</select>
+            <div class="p0-fontsample" data-fontsample aria-hidden="true">Aa កខគឃង ស្រៈ 你好</div></div>
+          <div class="p0-f"><label for="${u}size">Size · ទំហំ<output data-out="size"></output></label>
+            <div class="p0-inline"><input type="range" id="${u}size" data-k="size" min="20" max="160" step="1">
+            <label class="inline p0-chk"><input type="checkbox" data-auto="size"> Auto</label></div></div>
+          ${range('letterSpacing', 'Letter spacing · គម្លាតអក្សរ', -4, 24, 0.5)}
+          <div class="p0-pair">${color('color', 'Text color · ពណ៌អក្សរ')}
+            <div class="p0-f"><span class="p0-lbl">Weight</span><label class="inline p0-chk"><input type="checkbox" data-k="bold"> <b>Bold</b> · ដិត</label></div></div>
+        </fieldset>
+        <fieldset class="p0-fs"><legend>Outline &amp; shadow · គែម</legend>
+          ${range('outline', 'Outline width · កម្រាស់គែម', 0, 16, 0.5)}
+          <div class="p0-pair">${color('outlineColor', 'Outline color')}
+            <div class="p0-f"><span class="p0-lbl">Shadow · ស្រមោល</span><label class="inline p0-chk"><input type="checkbox" data-k="shadow"> Drop shadow</label></div></div>
+        </fieldset>
+        <fieldset class="p0-fs"><legend>Background box · ផ្ទៃខាងក្រោយ</legend>
+          <label class="inline p0-chk" style="margin-top:8px"><input type="checkbox" data-k="box"> Show a box behind the text</label>
+          <div class="p0-boxopts">
+            ${color('boxColor', 'Box color · ពណ៌ផ្ទៃ')}
+            ${range('boxOpacity', 'Opacity · ភាពស្រអាប់', 0, 1, 0.05)}
+            ${range('boxPad', 'Padding · គម្លាតខាងក្នុង', 0, 60, 1)}
+          </div>
+        </fieldset>
+        <fieldset class="p0-fs"><legend>Position &amp; motion · ទីតាំង</legend>
+          <span class="p0-lbl" id="${u}posl">Position · ទីតាំង</span>
+          <div class="p0-seg" role="radiogroup" aria-labelledby="${u}posl">
+            ${[['top', 'Top · លើ'], ['middle', 'Middle · កណ្ដាល'], ['bottom', 'Bottom · ក្រោម']].map(([v, l]) =>
+              `<label><input type="radio" name="${u}pos" value="${v}" data-k="position"><span>${l}</span></label>`).join('')}
+          </div>
+          <div class="p0-f"><label for="${u}anim">Animation · ចលនា</label>
+            <select id="${u}anim" data-k="anim">${CAP_ANIMS.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></div>
+          ${color('hlColor', 'Highlight color · ពណ៌បន្លិច')}
+        </fieldset>
+      </div>
+      <div class="p0-capfoot"><button type="button" class="small" data-capreset>↺ ${esc(opts.resetLabel || 'Reset to defaults')}</button></div>
+    </div>`;
+  const root = container.firstElementChild;
+  const outFmt = {
+    size: (v) => (v == null ? 'Auto' : `${v}px`), letterSpacing: (v) => `${v}px`, outline: (v) => `${v}px`,
+    boxOpacity: (v) => `${Math.round(Number(v) * 100)}%`, boxPad: (v) => `${v}px`,
+  };
+  const fill = () => {
+    $$('[data-k]', root).forEach((el) => {
+      const k = el.dataset.k; const v = cur[k];
+      if (el.type === 'checkbox') el.checked = !!v;
+      else if (el.type === 'radio') el.checked = el.value === v;
+      else if (k === 'size') { el.value = v == null ? CAP_AUTO_SIZE : v; el.disabled = v == null; }
+      else if (el.type === 'color') el.value = p0Hex(v, CAP_DEFAULTS[k]);
+      else el.value = v ?? '';
+    });
+    $('[data-auto=size]', root).checked = cur.size == null;
+    $$('[data-out]', root).forEach((o) => { o.textContent = outFmt[o.dataset.out](cur[o.dataset.out]); });
+    $$('[data-hex]', root).forEach((c) => { c.textContent = p0Hex(cur[c.dataset.hex], CAP_DEFAULTS[c.dataset.hex]); });
+    const bx = $('.p0-boxopts', root);
+    bx.classList.toggle('off', !cur.box);
+    $$('input', bx).forEach((el) => { el.disabled = !cur.box; });
+    $('[data-fontsample]', root).style.fontFamily = p0FontStack(cur.font);
+    $('[data-fontsample]', root).style.fontWeight = cur.bold ? 700 : 400;
+    $$('[data-preset]', root).forEach((b) => {
+      const pr = CAP_PRESETS.find((x) => x.id === b.dataset.preset);
+      b.setAttribute('aria-pressed', String(Object.keys(pr.style).every((k) => cur[k] === pr.style[k])));
+    });
+  };
+  const emit = () => { fill(); onChange({ ...cur }); };
+  const onEdit = (e) => {
+    const el = e.target;
+    if (el.dataset.auto === 'size') {
+      const next = el.checked ? null : (Number($(`#${u}size`).value) || CAP_AUTO_SIZE);
+      if (next === cur.size) return;
+      cur.size = next; emit(); return;
+    }
+    const k = el.dataset.k;
+    if (!k) return;
+    let v;
+    if (el.type === 'checkbox') v = el.checked;
+    else if (el.type === 'radio') { if (!el.checked) return; v = el.value; }
+    else if (el.type === 'range' || el.type === 'number') v = Number(el.value);
+    else v = el.value;
+    if (cur[k] === v) return;
+    cur[k] = v; emit();
+  };
+  root.addEventListener('input', onEdit);
+  root.addEventListener('change', onEdit);
+  root.addEventListener('click', (e) => {
+    const pb = e.target.closest('.p0-swatch[data-preset]');
+    const pr = pb && root.contains(pb) && CAP_PRESETS.find((x) => x.id === pb.dataset.preset);
+    if (pr) { cur = { ...cur, ...pr.style }; emit(); return; }
+    if (e.target.closest('[data-capreset]')) { cur = { ...CAP_DEFAULTS, ...(opts.resetTo || {}) }; emit(); }
+  });
+  const drawSwatches = () => $$('[data-swatch]', root).forEach((fr) => {
+    const pr = CAP_PRESETS.find((x) => x.id === fr.dataset.swatch);
+    capPreview(fr, { ...CAP_DEFAULTS, font: cur.font, ...pr.style, size: 62 }, 'Aa ក 字', '16:9', 4.2);
+  });
+  fill();
+  drawSwatches();
+  return {
+    get: () => ({ ...cur }),
+    set: (v) => { const f = cur.font; cur = { ...CAP_DEFAULTS, ...(v || {}) }; fill(); if (f !== cur.font) drawSwatches(); },
+  };
+}
+
+/* Voices: label, options and the one-at-a-time sample player (main server /api/voices/{id}/sample). */
+const p0VoiceLabel = (v) => [v.name || v.id, v.gender, v.age].filter(Boolean).join(' · ');
+function p0VoiceOptions(selected) {
+  const known = S.voices.some((v) => v.id === selected);
+  return `<option value="">— select voice · ជ្រើសសំឡេង —</option>`
+    + (selected && !known ? `<option value="${esc(selected)}" selected>${esc(selected)} (not in library)</option>` : '')
+    + S.voices.map((v) => `<option value="${esc(v.id)}" ${v.id === selected ? 'selected' : ''}>${esc(p0VoiceLabel(v))}${v.locked ? ' ♪' : ''}</option>`).join('');
+}
+function p0StopSample() {
+  const a = P0_AUDIO;
+  if (!a) return;
+  P0_AUDIO = null;
+  a.pause();
+  if (a._btn) { a._btn.classList.remove('playing'); a._btn.textContent = a._btn.dataset.label || '▶ Preview'; a._btn.setAttribute('aria-pressed', 'false'); }
+}
+function p0PlaySample(vid, btn) {
+  const same = P0_AUDIO && P0_AUDIO._vid === vid;
+  p0StopSample();
+  if (same) return;
+  if (!vid) { toast('Choose a voice first · សូមជ្រើសសំឡេង', true); return; }
+  const v = S.voices.find((x) => x.id === vid);
+  if (v && v.locked === false) { toast(`“${v.name || vid}” has no sample yet — lock one in the Timeline Editor's Voice Studio. (មិនទាន់មានសំឡេងគំរូ)`, true); return; }
+  const a = new Audio(`/api/voices/${encodeURIComponent(vid)}/sample?v=${(v && v.sample_v) || 0}`);
+  a._vid = vid; a._btn = btn || null;
+  P0_AUDIO = a;
+  if (btn) { btn.dataset.label = btn.dataset.label || btn.textContent; btn.textContent = '■ Stop'; btn.classList.add('playing'); btn.setAttribute('aria-pressed', 'true'); }
+  a.addEventListener('ended', () => { if (P0_AUDIO === a) p0StopSample(); });
+  a.addEventListener('error', () => { if (P0_AUDIO === a) { p0StopSample(); toast('No sample for this voice yet (មិនទាន់មានសំឡេងគំរូ)', true); } });
+  a.play().catch(() => { /* the error event reports it */ });
+}
+
+/* Initials avatar, tinted per name with hue-rotate of the theme accent (no fixed colours). */
+function p0Avatar(name, cls = '') {
+  const n = String(name || '').trim() || '?';
+  const parts = n.split(/\s+/).filter(Boolean);
+  const g = (s) => (p0Segs(s, 'grapheme')[0] || { t: '?' }).t;
+  const ini = parts.length > 1 ? g(parts[0]) + g(parts[1]) : p0Segs(n, 'grapheme').slice(0, /[\u1780-\u17FF]/.test(n) ? 1 : 2).map((x) => x.t).join('');
+  let h = 0;
+  for (const ch of n) h = (h * 31 + ch.codePointAt(0)) % 360;
+  return `<span class="p0-avatar ${cls}" style="--hue:${h}deg" aria-hidden="true">${esc(ini.toUpperCase())}</span>`;
+}
+
 /* ---------------------------------------------------------------- script */
 async function secScript() {
   if (!S.project || !['story', 'website'].includes(S.project.type)) {
     return flowPicker('story', '✍️ Script', 'Open a Story project to edit its scenes.', 'Script editing belongs to Story → Video.');
   }
   const p = S.project;
-  const scenes = (p.script && p.script.scenes) || [];
+  const sid = p.id;
+  const settings = p.settings || {};
+  const aspect = settings.aspect || '16:9';
+  const lang = p.target_lang || 'km';
+  const work = ((p.script && p.script.scenes) || []).map((s) => {
+    const c = { ...s };
+    if (s.style && typeof s.style === 'object') c.style = capClean(s.style); else delete c.style;
+    return c;
+  });
+  await p0Fonts();
+  let projCap = capProject(settings);
+  // a scene is "custom" when it overrides at least one key (the server keeps style: {} on every scene)
+  const customSet = new WeakSet(work.filter((s) => s.style && Object.keys(s.style).length));
+  const isCustom = (s) => customSet.has(s);
+  const totalDur = () => work.reduce((a, s) => a + (Number(s.duration) || 0), 0);
+  const opts = (list, v) => (v && !list.includes(v) ? [v, ...list] : list)
+    .map((x) => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const CAMS = ['wide shot', 'medium shot', 'close-up', 'extreme close-up', 'over the shoulder', 'aerial', 'low angle', 'high angle', 'point of view'];
+  const MOVES = ['static', 'slow push in', 'slow pull out', 'pan left', 'pan right', 'tilt up', 'tilt down', 'tracking', 'handheld'];
+  const EMOS = ['neutral', 'happy', 'joyful', 'calm', 'hopeful', 'sad', 'tense', 'dramatic', 'mysterious', 'exciting', 'romantic', 'angry', 'scary'];
+  const TRANS = ['dissolve', 'cut', 'fade', 'fade to black', 'slide', 'wipe', 'zoom'];
+  const counts = (t) => ({ chars: p0Segs(t, 'grapheme').length, words: p0Segs(t).filter((x) => x.w).length });
+  const counterHtml = (s) => { const c = counts(s.text || ''); return `<b>${c.words}</b> words · <b>${c.chars}</b> chars · ≈ <b>${fmtDur(p0Est(s.text, lang))}</b>`; };
+  const styleInfo = (s) => (isCustom(s)
+    ? `<span class="p0-tag acc">${Object.keys(s.style).length} custom setting(s)</span>`
+    : '<span class="hint">Uses the project caption style</span>');
+  const sceneHtml = (s, i) => `
+    <article class="p0-scene" id="p0sc${i}" data-scene="${i}" aria-label="Scene ${i + 1}">
+      <header class="p0-scene-h">
+        <span class="p0-num" aria-hidden="true">${i + 1}</span>
+        <div class="p0-title-f"><label class="p0-sr" for="scT${i}">Scene ${i + 1} title</label>
+          <input class="p0-title" id="scT${i}" data-f="title" type="text" value="${esc(s.title || '')}" placeholder="Scene title · ចំណងជើង"></div>
+        <div class="p0-acts">
+          <button class="small" data-sc="split" data-i="${i}" title="Split this scene at the middle sentence">✂ Split</button>
+          <button class="small" data-sc="merge" data-i="${i}" ${i >= work.length - 1 ? 'disabled' : ''} title="Merge with the next scene">⤓ Merge next</button>
+          <button class="small" data-sc="dup" data-i="${i}" title="Duplicate scene">⧉ Duplicate</button>
+          <button class="small p0-x" data-sc="del" data-i="${i}" title="Delete scene" aria-label="Delete scene ${i + 1}">✕ Delete</button>
+        </div>
+      </header>
+      <div class="p0-scene-b">
+        <div class="p0-f"><label for="scN${i}">Narration · អត្ថបទអាន<span class="p0-counter" data-count="${i}">${counterHtml(s)}</span></label>
+          <textarea class="p0-narr" id="scN${i}" data-f="text" rows="4" placeholder="What the narrator says in this scene…">${esc(s.text || '')}</textarea></div>
+        <div class="p0-f"><label for="scV${i}">Visual prompt · ការពិពណ៌នារូបភាព</label>
+          <textarea id="scV${i}" data-f="visual" rows="2" placeholder="What the viewer should see">${esc(s.visual || s.image_prompt || '')}</textarea></div>
+        <div class="p0-grid4">
+          <div class="p0-f"><label for="scC${i}">Camera · កាមេរ៉ា</label><select id="scC${i}" data-f="camera">${opts(CAMS, s.camera)}</select></div>
+          <div class="p0-f"><label for="scM${i}">Movement · ចលនា</label><select id="scM${i}" data-f="movement">${opts(MOVES, s.movement)}</select></div>
+          <div class="p0-f"><label for="scE${i}">Emotion · អារម្មណ៍</label><select id="scE${i}" data-f="emotion">${opts(EMOS, s.emotion)}</select></div>
+          <div class="p0-f"><label for="scX${i}">Transition · ការផ្លាស់ប្ដូរ</label><select id="scX${i}" data-f="transition">${opts(TRANS, s.transition)}</select></div>
+        </div>
+      </div>
+      <div class="p0-style-row">
+        <span class="p0-lbl" id="scSL${i}">🎨 Caption style</span>
+        <div class="p0-seg" role="radiogroup" aria-labelledby="scSL${i}">
+          <label><input type="radio" name="scS${i}" value="project" data-stmode="${i}" ${isCustom(s) ? '' : 'checked'}><span>Use project style</span></label>
+          <label><input type="radio" name="scS${i}" value="custom" data-stmode="${i}" ${isCustom(s) ? 'checked' : ''}><span>Custom for this scene</span></label>
+        </div>
+        <span data-stinfo="${i}">${styleInfo(s)}</span>
+      </div>
+      <div class="p0-scene-style" data-stbox="${i}" ${isCustom(s) ? '' : 'hidden'}></div>
+    </article>`;
+  const capOpen = (() => { try { return localStorage.getItem('aistudio.p0.capOpen') !== '0'; } catch { return true; } })();
   main.innerHTML = `
-    ${head(`✍️ Script — ${esc(p.title)}`, 'Edit scene narration and visual prompts. Scene actions save first, so nothing is lost.',
+    ${head(`✍️ Script — ${esc(p.title)}`, 'Write the narration, plan each shot and style the captions burned into the video. Changes save automatically. · កែអត្ថបទ រូបភាព និងអក្សររត់',
       `<button data-goto="${esc(p.type)}">← ${p.type === 'website' ? 'Website' : 'Story'}</button><button data-goto="characters">Characters →</button>`)}
     ${stagesHtml(p)}
-    <div class="card">
-      <h3>AI script generation <span class="hint">local Qwen · no key</span></h3>
-      <div class="row"><input id="gTopic" type="text" placeholder="Topic" style="flex:1" value="${esc((p.script && p.script.topic) || '')}">
-      <input id="gSeconds" type="number" value="${Number((p.settings || {}).duration) || 60}" min="15" style="width:110px">
-      <button class="primary" id="gGo">Generate</button></div>
-      <div class="hint" style="margin-top:6px">Generating replaces the current scene list after the job completes. Export or duplicate the project first if you need the old draft.</div>
-    </div>
-    <div class="card flush"><h3>Scenes <span class="hint">${scenes.length}</span></h3>
-      <div class="card-body">
-        ${scenes.length ? scenes.map((s, i) => `
-          <div class="scene" data-scene="${i}">
-            <div class="head"><span class="n">#${i + 1}</span>
-              <input data-f="title" type="text" value="${esc(s.title || '')}" placeholder="Scene title" style="flex:1">
-              <button class="small" data-sc="split" data-i="${i}" title="Split this scene">Split</button>
-              <button class="small" data-sc="merge" data-i="${i}" ${i >= scenes.length - 1 ? 'disabled' : ''}>Merge next</button>
-              <button class="small" data-sc="dup" data-i="${i}">Duplicate</button>
-              <button class="small danger" data-sc="del" data-i="${i}">Delete</button>
-            </div>
-            <label>Narration</label>
-            <textarea data-f="text" rows="3">${esc(s.text || '')}</textarea>
-            <label>Visual prompt</label>
-            <input data-f="visual" type="text" value="${esc(s.visual || s.image_prompt || '')}" placeholder="What the viewer should see">
-            <div class="hint">Estimated ${fmtDur(s.duration || 0)}</div>
-          </div>`).join('')
-          : '<div class="empty"><span class="big">✍️</span>No scenes yet. Generate a script above or in Story → Video.</div>'}
-        ${scenes.length ? `<div class="row end"><span id="autosaveState" class="hint"></span><button class="primary" id="saveScript">Save script</button></div>` : ''}
+    <section class="card p0-gen" aria-labelledby="p0GenH">
+      <div class="p0-gen-row">
+        <div class="p0-gen-t"><h3 id="p0GenH">🤖 AI script generation</h3><span class="hint">Bionic (LM Studio) on this PC · no API key</span></div>
+        <div class="p0-f grow"><label for="gTopic">Topic · ប្រធានបទ</label>
+          <input id="gTopic" type="text" placeholder="e.g. The legend of Angkor Wat" value="${esc((p.script && p.script.topic) || '')}"></div>
+        <div class="p0-f"><label for="gSeconds">Length (seconds)</label>
+          <input id="gSeconds" type="number" value="${Number(settings.duration) || 60}" min="15" max="3600"></div>
+        <button class="primary" id="gGo">✨ Generate</button>
       </div>
-    </div>`;
-  const sid = p.id;
-  const collect = () => scenes.map((s, i) => {
-    const row = $(`[data-scene="${i}"]`);
-    return { ...s, title: $('[data-f=title]', row).value, text: $('[data-f=text]', row).value, visual: $('[data-f=visual]', row).value };
-  });
-  const save = async () => {
-    const d = await api(`/projects/${sid}/script`, { method: 'PUT', body: { title: p.title, scenes: collect() } });
-    S.project = d; return d;
+      <div class="hint">Generating replaces the current scene list after the job completes. Create a restore point first (below) if you need the old draft.</div>
+    </section>
+    <div class="p0-script" id="p0Script">
+      <aside class="p0-nav" aria-label="Scene navigator">
+        <div class="p0-nav-h"><b>Scenes · ឈុត</b><span class="hint" id="p0Tot"></span></div>
+        <ol class="p0-nav-list" id="p0Nav"></ol>
+        <div class="p0-nav-foot">
+          <span id="autosaveState" class="hint" role="status" aria-live="polite">All changes saved</span>
+          <div class="row"><button id="addScene" title="Add an empty scene at the end">＋ Scene</button>
+            <button class="primary" id="saveScript" title="Save now (Ctrl+S)">💾 Save</button></div>
+        </div>
+      </aside>
+      <div class="p0-main">
+        <details class="card p0-capcard" id="p0Cap" ${capOpen ? 'open' : ''}>
+          <summary><span class="p0-sum-t">🎨 Caption style · រចនាប័ទ្មអក្សររត់</span>
+            <span class="hint">project default for every scene</span><span class="spacer"></span>
+            <span class="hint" id="capState" role="status" aria-live="polite"></span></summary>
+          <div class="p0-cap-layout">
+            <div id="p0CapForm"></div>
+            <div class="p0-cap-side">
+              <div class="p0-cap-frame" id="p0CapPrev" role="img" aria-label="Live caption preview"></div>
+              <label for="p0PrevScene">Preview text · អត្ថបទមើលជាមុន</label>
+              <select id="p0PrevScene"></select>
+              <div class="hint" style="margin-top:6px">Live preview, ${esc(aspect)}. Size is in px at 1080p and scales with the video.</div>
+            </div>
+          </div>
+        </details>
+        <div id="p0Scenes">${work.length ? work.map(sceneHtml).join('')
+          : '<div class="p0-empty-sc"><span class="big">✍️</span>No scenes yet. Generate a script above, or add an empty scene with “＋ Scene”.</div>'}</div>
+      </div>
+    </div>
+    <div id="p0Versions"></div>`;
+
+  /* ---- navigator */
+  const navItem = (s, i) => `
+    <li class="p0-nav-it" data-nav="${i}">
+      <button class="p0-nav-go" data-jump="${i}" aria-label="Go to scene ${i + 1}: ${esc(s.title || '')}">
+        <span class="p0-num">${i + 1}</span>
+        <span class="p0-nav-txt"><span class="t">${esc(s.title || 'Untitled scene')}</span>
+          <span class="m">${fmtDur(s.duration)}${isCustom(s) ? ' <span class="p0-tag acc">custom style</span>' : ''}</span></span>
+      </button>
+      <span class="p0-nav-mv">
+        <button data-mv="-1" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move scene ${i + 1} up" title="Move up">▲</button>
+        <button data-mv="1" data-i="${i}" ${i >= work.length - 1 ? 'disabled' : ''} aria-label="Move scene ${i + 1} down" title="Move down">▼</button>
+      </span>
+    </li>`;
+  const drawNav = () => {
+    $('#p0Nav').innerHTML = work.map(navItem).join('') || '<li class="hint" style="padding:8px">No scenes</li>';
+    $('#p0Tot').textContent = `${work.length} · ${fmtDur(totalDur())}`;
   };
+  const updNav = (i) => {
+    const li = $(`[data-nav="${i}"]`);
+    if (!li) return;
+    const s = work[i];
+    $('.t', li).textContent = s.title || 'Untitled scene';
+    $('.m', li).innerHTML = `${fmtDur(s.duration)}${isCustom(s) ? ' <span class="p0-tag acc">custom style</span>' : ''}`;
+    $('#p0Tot').textContent = `${work.length} · ${fmtDur(totalDur())}`;
+  };
+  drawNav();
+
+  /* ---- saving */
+  const stateEl = $('#autosaveState');
+  const setState = (t, err = false) => { stateEl.textContent = t; stateEl.classList.toggle('err', err); };
   let at;
+  const save = async () => {
+    clearTimeout(at);
+    const d = await api(`/projects/${sid}/script`, { method: 'PUT', body: { title: p.title, scenes: work } });
+    S.project = d;
+    return d;
+  };
   const autosave = () => {
-    const el = $('#autosaveState');
-    if (el) el.textContent = 'Saving…';
+    setState('● Unsaved — saving…');
     clearTimeout(at);
     at = setTimeout(async () => {
-      try {
-        await save();
-        if (el) el.textContent = 'Autosaved · ' + new Date().toLocaleTimeString();
-      } catch (e) {
-        if (el) el.textContent = 'Autosave failed';
-        toast(e.message, true);
-      }
+      try { await save(); setState('✓ Autosaved · ' + new Date().toLocaleTimeString()); }
+      catch (e) { setState('Autosave failed', true); toast(e.message, true); }
     }, 1200);
   };
-  $$('[data-f]').forEach((inp) => inp.addEventListener('input', autosave));
-  $('#gGo').addEventListener('click', async () => {
-    const body = { topic: $('#gTopic').value.trim(), seconds: Number($('#gSeconds').value) || 60, tone: 'story', lang: p.target_lang || 'km' };
-    if (!body.topic) return toast('Type a topic', true);
-    try { const r = await api(`/projects/${sid}/script/generate`, { method: 'POST', body }); watchJob(jobIdFrom(r)); }
-    catch (e) { toast(e.message, true); }
+  const saveNow = async (msg = 'Script saved') => {
+    setState('Saving…');
+    try { await save(); setState('✓ Saved · ' + new Date().toLocaleTimeString()); toast(msg); return true; }
+    catch (e) { setState('Save failed', true); toast(e.message, true); return false; }
+  };
+
+  /* ---- project caption style */
+  const prevSel = $('#p0PrevScene');
+  prevSel.innerHTML = `<option value="-1">Sample · ${esc(P0_SAMPLE)}</option>`
+    + work.map((s, i) => `<option value="${i}" ${i === 0 ? 'selected' : ''}>Scene ${i + 1} · ${esc(p0Snip(s.title, 40))}</option>`).join('');
+  const prevText = () => { const i = Number(prevSel.value); return i >= 0 && work[i] ? (p0Snip(work[i].text) || P0_SAMPLE) : P0_SAMPLE; };
+  const drawCapPrev = () => capPreview($('#p0CapPrev'), projCap, prevText(), aspect);
+  prevSel.addEventListener('change', drawCapPrev);
+  const sceneForms = new Map();
+  const drawScenePrev = (i) => {
+    const box = $(`[data-stbox="${i}"]`);
+    if (box) capPreview($('[data-stprev]', box), { ...projCap, ...(work[i].style || {}) }, p0Snip(work[i].text) || P0_SAMPLE, aspect);
+  };
+  let capT;
+  const saveCap = async () => {
+    try {
+      const base = (S.project && S.project.id === sid ? S.project.settings : settings) || {};
+      const d = await api(`/projects/${sid}`, { method: 'PATCH', body: { settings: { ...base, caption: capClean(projCap) } } });
+      S.project = d;
+      $('#capState').textContent = '✓ Saved · ' + new Date().toLocaleTimeString();
+    } catch (e) { $('#capState').textContent = 'Save failed'; toast(e.message, true); }
+  };
+  captionStyleForm($('#p0CapForm'), projCap, (full) => {
+    projCap = full;
+    drawCapPrev();
+    sceneForms.forEach((f, i) => { f.set({ ...projCap, ...(work[i].style || {}) }); drawScenePrev(i); });
+    $('#capState').textContent = '● Saving…';
+    clearTimeout(capT);
+    capT = setTimeout(saveCap, 700);
+  }, { resetTo: CAP_DEFAULTS, resetLabel: 'Reset to defaults' });
+  drawCapPrev();
+  $('#p0Cap').addEventListener('toggle', (e) => {
+    try { localStorage.setItem('aistudio.p0.capOpen', e.target.open ? '1' : '0'); } catch { /* ignore */ }
+    if (e.target.open) drawCapPrev();
   });
-  const saveBtn = $('#saveScript');
-  if (saveBtn) saveBtn.addEventListener('click', async () => {
-    try { await save(); toast('Script saved'); await refreshProject(); render(); } catch (e) { toast(e.message, true); }
+
+  /* ---- per-scene caption override */
+  const openSceneStyle = (i) => {
+    const box = $(`[data-stbox="${i}"]`);
+    if (!box) return;
+    box.hidden = false;
+    if (sceneForms.has(i)) { drawScenePrev(i); return; }
+    box.innerHTML = `<div class="p0-scene-style-in"><div><div class="p0-cap-frame" data-stprev role="img" aria-label="Scene ${i + 1} caption preview"></div>
+      <div class="hint" style="margin-top:6px">Only the settings you change here are stored for this scene; everything else follows the project style.</div></div>
+      <div data-stform></div></div>`;
+    sceneForms.set(i, captionStyleForm($('[data-stform]', box), { ...projCap, ...(work[i].style || {}) }, (full) => {
+      work[i].style = capDiff(full, projCap);
+      drawScenePrev(i);
+      $(`[data-stinfo="${i}"]`).innerHTML = styleInfo(work[i]);
+      updNav(i);
+      autosave();
+    }, { compact: true, resetTo: projCap, resetLabel: 'Reset to project style' }));
+    drawScenePrev(i);
+  };
+  work.forEach((s, i) => { if (isCustom(s)) openSceneStyle(i); });
+
+  /* ---- scene field edits */
+  const scenesEl = $('#p0Scenes');
+  const onField = (e) => {
+    const el = e.target;
+    const f = el.dataset.f;
+    const card = el.closest('[data-scene]');
+    if (!f || !card) return;
+    const i = Number(card.dataset.scene);
+    if (work[i][f] === el.value) return;
+    work[i][f] = el.value;
+    if (f === 'text') {
+      work[i].duration = p0Est(el.value, lang);
+      $(`[data-count="${i}"]`).innerHTML = counterHtml(work[i]);
+      if (Number(prevSel.value) === i) drawCapPrev();
+      if (sceneForms.has(i)) drawScenePrev(i);
+    }
+    if (f === 'title' || f === 'text') updNav(i);
+    autosave();
+  };
+  scenesEl.addEventListener('input', onField);
+  scenesEl.addEventListener('change', (e) => {
+    const r = e.target;
+    if (r.dataset.stmode !== undefined) {
+      const i = Number(r.dataset.stmode);
+      if (r.value === 'custom') { work[i].style = work[i].style || {}; customSet.add(work[i]); openSceneStyle(i); }
+      else {
+        work[i].style = {};
+        customSet.delete(work[i]);
+        sceneForms.delete(i);
+        const box = $(`[data-stbox="${i}"]`); box.hidden = true; box.innerHTML = '';
+      }
+      $(`[data-stinfo="${i}"]`).innerHTML = styleInfo(work[i]);
+      updNav(i);
+      autosave();
+      return;
+    }
+    onField(e);
   });
-  $$('[data-sc]').forEach((btn) => btn.addEventListener('click', async () => {
+
+  /* ---- scene actions (save first, so nothing is lost) */
+  scenesEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-sc]');
+    if (!btn) return;
     const i = Number(btn.dataset.i); const kind = btn.dataset.sc;
+    if (kind === 'del' && !confirm(`Delete scene ${i + 1} “${work[i].title || ''}”? A restore point is kept.`)) return;
     btn.disabled = true;
     try {
       await save();
@@ -759,9 +1319,70 @@ async function secScript() {
       else if (kind === 'dup') await api(`/projects/${sid}/scenes/${i}/duplicate`, { method: 'POST' });
       else if (kind === 'del') await api(`/projects/${sid}/scenes/${i}`, { method: 'DELETE' });
       await refreshProject(); render();
-    } catch (e) { toast(e.message, true); btn.disabled = false; }
-  }));
-  main.insertAdjacentHTML('beforeend', await versionsCardHtml(sid));
+    } catch (err) { toast(err.message, true); btn.disabled = false; }
+  });
+
+  /* ---- navigator: jump + reorder */
+  const jump = (i) => {
+    const card = $(`#p0sc${i}`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    setTimeout(() => { const t = $(`#scN${i}`); if (t) t.focus({ preventScroll: true }); }, 350);
+  };
+  $('#p0Nav').addEventListener('click', async (e) => {
+    const go = e.target.closest('[data-jump]');
+    if (go) { jump(Number(go.dataset.jump)); return; }
+    const mv = e.target.closest('[data-mv]');
+    if (!mv) return;
+    const i = Number(mv.dataset.i); const j = i + Number(mv.dataset.mv);
+    if (j < 0 || j >= work.length) return;
+    [work[i], work[j]] = [work[j], work[i]];
+    work.forEach((s, k) => { s.num = k + 1; });
+    if (await saveNow(`Scene moved to #${j + 1}`)) {
+      await render();
+      const b = $(`[data-mv="${mv.dataset.mv}"][data-i="${j}"]`);
+      (b && !b.disabled ? b : $(`[data-jump="${j}"]`) || document.body).focus();
+    }
+  });
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((ents) => {
+      ents.forEach((en) => {
+        if (!en.isIntersecting) return;
+        const i = en.target.dataset.scene;
+        $$('.p0-nav-it').forEach((li) => li.classList.toggle('on', li.dataset.nav === i));
+      });
+    }, { root: main, rootMargin: '0px 0px -65% 0px' });
+    $$('.p0-scene').forEach((c) => io.observe(c));
+  }
+
+  /* ---- toolbar buttons */
+  $('#saveScript').addEventListener('click', async () => {
+    if (await saveNow()) { await refreshProject(); render(); }
+  });
+  $('#addScene').addEventListener('click', async () => {
+    work.push({ title: `Scene ${work.length + 1}`, text: '', visual: '' });
+    if (await saveNow('Scene added')) {
+      await refreshProject(); await render();
+      const n = ((S.project && S.project.script && S.project.script.scenes) || []).length - 1;
+      if (n >= 0) jump(n);
+    }
+  });
+  $('#p0Script').addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveNow(); }
+  });
+  $('#gGo').addEventListener('click', async () => {
+    const body = { topic: $('#gTopic').value.trim(), seconds: Number($('#gSeconds').value) || 60, tone: 'story', lang };
+    if (!body.topic) { toast('Type a topic · សូមវាយប្រធានបទ', true); $('#gTopic').focus(); return; }
+    try { const r = await api(`/projects/${sid}/script/generate`, { method: 'POST', body }); watchJob(jobIdFrom(r)); }
+    catch (e) { toast(e.message, true); }
+  });
+
+  /* ---- restore points */
+  const vbox = $('#p0Versions');
+  const vhtml = await versionsCardHtml(sid);
+  if (!vbox.isConnected) return;
+  vbox.innerHTML = vhtml;
   bindVersions(sid, async () => { await refreshProject(); render(); });
 }
 
@@ -771,78 +1392,247 @@ async function secCharacters() {
     return flowPicker('story', '👥 Characters', 'Open a Story project to detect and edit characters.', 'Characters are detected from “Name: dialogue” lines and story text.');
   }
   const p = S.project;
-  const chars = p.characters || [];
-  await loadVoices();
+  const sid = p.id;
+  try { const vd = await api('/voices'); S.voices = vd.voices || []; S.presets = vd.presets || {}; }
+  catch { await loadVoices(); }
+  let work = (p.characters || []).map((c) => ({ ...c }));
+  let dirty = false;
+  const ROLES = ['narrator', 'main', 'supporting', 'extra', 'unspecified'];
+  const GENDERS = ['female', 'male', 'neutral', 'unspecified'];
+  const AGES = ['child', 'young_adult', 'adult', 'senior', 'unspecified'];
+  const opts = (list, v) => (v && !list.includes(v) ? [v, ...list] : list)
+    .map((x) => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(x.replace('_', ' '))}</option>`).join('');
   main.innerHTML = `
-    ${head(`👥 Characters — ${esc(p.title)}`, 'Edit names, roles, appearance and voice casting. Detection is a transparent heuristic from the script — review it.',
+    ${head(`👥 Characters — ${esc(p.title)}`, 'Cast each character: name, role, look and the voice that reads their lines. Detection is a transparent heuristic from the script — review it. · តួអង្គ និងសំឡេង',
       `<button data-goto="script">← Script</button><button data-goto="voices">Voices →</button>`)}
     ${stagesHtml(p)}
-    <div class="row" style="margin-bottom:12px"><button class="primary" id="detectChars">🔍 Detect from script</button>
-      <span class="hint">${chars.length} characters</span></div>
-    <div class="card flush"><div class="card-body">
-      ${chars.length ? chars.map((c, i) => `
-        <div class="scene" data-char="${i}">
-          <div class="head"><span class="n">#${i + 1}</span>
-            <input data-cf="name" type="text" value="${esc(c.name || '')}" placeholder="Name" style="flex:1">
-            <select data-cf="role" style="width:130px">${['narrator', 'main', 'supporting', 'extra', 'unspecified'].map((r) => `<option ${c.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
-          </div>
-          <div class="grid3">
-            <div><label>Gender</label><select data-cf="gender">${['female', 'male', 'neutral', 'unspecified'].map((g) => `<option ${c.gender === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
-            <div><label>Age</label><select data-cf="age">${['child', 'young_adult', 'adult', 'senior', 'unspecified'].map((a) => `<option ${c.age === a ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
-            <div><label>Voice</label><select data-cf="voice">${voiceOptions(c.voice)}</select></div>
-          </div>
-          <label>Personality</label><input data-cf="personality" type="text" value="${esc(c.personality || '')}">
-          <label>Appearance</label><textarea data-cf="appearance" rows="2">${esc(c.appearance || '')}</textarea>
-          <label>Clothing</label><input data-cf="clothing" type="text" value="${esc(c.clothing || '')}">
-          <div class="hint">${c.lines || 0} line(s) · scenes: ${(c.scenes || []).join(', ') || '—'}</div>
-        </div>`).join('')
-        : '<div class="empty"><span class="big">👥</span>No characters detected yet.</div>'}
-    </div></div>
-    ${chars.length ? `<div class="row end"><button class="primary" id="saveChars">Save characters</button></div>` : ''}`;
-  const sid = p.id;
-  $('#detectChars').addEventListener('click', async () => {
-    try { const d = await api(`/projects/${sid}/characters/detect`, { method: 'POST' }); S.project = d; toast('Characters detected'); render(); }
-    catch (e) { toast(e.message, true); }
+    <div class="p0-toolbar" role="toolbar" aria-label="Character actions">
+      <button id="detectChars">🔍 Detect from script</button>
+      <button id="addChar">＋ Add character</button>
+      <span class="hint" id="charCount"></span>
+      <span class="spacer"></span>
+      <span class="p0-dirty" id="charDirty" role="status" aria-live="polite"></span>
+      <button class="primary" id="saveChars" title="Save (Ctrl+S)">💾 Save characters</button>
+    </div>
+    <div id="charGrid" class="p0-chars"></div>`;
+  const grid = $('#charGrid');
+  const setDirty = (v) => {
+    dirty = v;
+    const el = $('#charDirty');
+    el.textContent = v ? '● Unsaved changes · មិនទាន់រក្សាទុក' : '✓ All changes saved';
+    el.classList.toggle('on', v);
+  };
+  const voiceHint = (c) => {
+    const v = S.voices.find((x) => x.id === c.voice);
+    if (!c.voice) return { t: 'No voice — the narrator voice reads these lines.', warn: false };
+    if (!v) return { t: 'This voice is not in the library.', warn: true };
+    const mismatch = v.gender && ['female', 'male'].includes(c.gender) && v.gender !== c.gender;
+    return { t: mismatch ? `Voice is ${v.gender}, character is ${c.gender}.` : (v.desc || v.note || (v.locked ? 'Sample available' : 'No sample yet')).slice(0, 90), warn: mismatch };
+  };
+  const card = (c, i) => {
+    const vh = voiceHint(c);
+    return `
+    <article class="p0-char" data-char="${i}" aria-label="Character ${i + 1}">
+      <header class="p0-char-h">
+        <span data-av>${p0Avatar(c.name)}</span>
+        <div class="p0-f grow"><label for="chN${i}">Name · ឈ្មោះ</label>
+          <input id="chN${i}" data-cf="name" type="text" value="${esc(c.name || '')}" placeholder="Character name" maxlength="60"></div>
+        <div class="p0-f"><label for="chR${i}">Role · តួនាទី</label><select class="p0-role" id="chR${i}" data-cf="role">${opts(ROLES, c.role || 'supporting')}</select></div>
+        <button class="p0-x" data-rm="${i}" title="Remove character" aria-label="Remove character ${esc(c.name || i + 1)}">✕</button>
+      </header>
+      <div class="p0-grid3">
+        <div class="p0-f"><label for="chG${i}">Gender · ភេទ</label><select id="chG${i}" data-cf="gender">${opts(GENDERS, c.gender || 'unspecified')}</select></div>
+        <div class="p0-f"><label for="chA${i}">Age · អាយុ</label><select id="chA${i}" data-cf="age">${opts(AGES, c.age || 'adult')}</select></div>
+        <div class="p0-f"><label for="chV${i}">Voice · សំឡេង</label>
+          <div class="p0-voicepick"><select id="chV${i}" data-cf="voice">${p0VoiceOptions(c.voice)}</select>
+            <button type="button" class="small" data-play="${i}" aria-pressed="false" title="Preview voice sample">▶ Preview</button></div>
+          <div class="p0-vhint ${vh.warn ? 'warn' : ''}" data-vh="${i}">${esc(vh.t)}</div></div>
+      </div>
+      <div class="p0-f"><label for="chP${i}">Personality · បុគ្គលិកលក្ខណៈ</label>
+        <input id="chP${i}" data-cf="personality" type="text" value="${esc(c.personality || '')}" placeholder="e.g. brave, curious, a little stubborn"></div>
+      <div class="p0-f"><label for="chAp${i}">Appearance · រូបរាង</label>
+        <textarea id="chAp${i}" data-cf="appearance" rows="2" placeholder="Face, hair, build — used for consistent storyboard images">${esc(c.appearance || '')}</textarea></div>
+      <div class="p0-f"><label for="chC${i}">Clothing · សម្លៀកបំពាក់</label>
+        <input id="chC${i}" data-cf="clothing" type="text" value="${esc(c.clothing || '')}" placeholder="e.g. white silk shirt, red krama"></div>
+      <footer class="p0-char-foot"><span>💬 ${Number(c.lines) || 0} line(s)</span><span>🎬 scenes: ${esc((c.scenes || []).join(', ') || '—')}</span>
+        ${c.id ? '' : '<span class="p0-tag acc">new</span>'}</footer>
+    </article>`;
+  };
+  const draw = () => {
+    grid.innerHTML = work.length ? work.map(card).join('')
+      : '<div class="empty" style="grid-column:1/-1"><span class="big">👥</span>No characters yet. Detect them from the script or add one. · មិនទាន់មានតួអង្គ</div>';
+    $('#charCount').textContent = `${work.length} character${work.length === 1 ? '' : 's'}`;
+  };
+  draw();
+  setDirty(false);
+  const onEdit = (e) => {
+    const el = e.target; const f = el.dataset.cf;
+    const row = el.closest('[data-char]');
+    if (!f || !row) return;
+    const i = Number(row.dataset.char);
+    if (work[i][f] === el.value) return;
+    work[i][f] = el.value;
+    setDirty(true);
+    if (f === 'name') $('[data-av]', row).innerHTML = p0Avatar(el.value);
+    if (f === 'voice' || f === 'gender') {
+      const vh = voiceHint(work[i]); const h = $(`[data-vh="${i}"]`);
+      h.textContent = vh.t; h.classList.toggle('warn', vh.warn);
+      if (f === 'voice') p0StopSample();
+    }
+  };
+  grid.addEventListener('input', onEdit);
+  grid.addEventListener('change', onEdit);
+  grid.addEventListener('click', (e) => {
+    const pl = e.target.closest('[data-play]');
+    if (pl) { p0PlaySample(work[Number(pl.dataset.play)].voice, pl); return; }
+    const rm = e.target.closest('[data-rm]');
+    if (!rm) return;
+    const i = Number(rm.dataset.rm);
+    if (work[i].name && !confirm(`Remove “${work[i].name}”? It is deleted when you save.`)) return;
+    p0StopSample();
+    work.splice(i, 1);
+    draw(); setDirty(true);
   });
-  const save = $('#saveChars');
-  if (save) save.addEventListener('click', async () => {
-    const out = chars.map((c, i) => {
-      const row = $(`[data-char="${i}"]`);
-      const pick = (f) => $('[data-cf=' + f + ']', row).value;
-      return { ...c, name: pick('name'), role: pick('role'), gender: pick('gender'), age: pick('age'),
-        voice: pick('voice'), personality: pick('personality'), appearance: pick('appearance'), clothing: pick('clothing') };
-    });
-    try { const d = await api(`/projects/${sid}/characters`, { method: 'PUT', body: { characters: out } }); S.project = d; toast('Characters saved'); render(); }
-    catch (e) { toast(e.message, true); }
+  $('#addChar').addEventListener('click', () => {
+    work.push({ name: '', role: 'supporting', gender: 'unspecified', age: 'adult', voice: '', personality: '', appearance: '', clothing: '', lines: 0, scenes: [] });
+    draw(); setDirty(true);
+    const i = work.length - 1;
+    const row = $(`[data-char="${i}"]`);
+    row.classList.add('new');
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $(`#chN${i}`).focus({ preventScroll: true });
+  });
+  const save = async () => {
+    const unnamed = work.filter((c) => !String(c.name || '').trim()).length;
+    if (unnamed && !confirm(`${unnamed} character(s) have no name and will not be saved. Continue?`)) return;
+    const btn = $('#saveChars'); btn.disabled = true;
+    try {
+      const d = await api(`/projects/${sid}/characters`, { method: 'PUT', body: { characters: work } });
+      S.project = d;
+      work = (d.characters || []).map((c) => ({ ...c }));
+      p0StopSample(); draw(); setDirty(false); toast('Characters saved · បានរក្សាទុក');
+    } catch (e) { toast(e.message, true); }
+    btn.disabled = false;
+  };
+  $('#saveChars').addEventListener('click', save);
+  grid.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  });
+  $('#detectChars').addEventListener('click', async () => {
+    if (dirty && !confirm('Detect re-reads the script and replaces unsaved edits on this page. Continue?')) return;
+    const btn = $('#detectChars'); btn.disabled = true;
+    try { const d = await api(`/projects/${sid}/characters/detect`, { method: 'POST' }); S.project = d; toast('Characters detected'); render(); }
+    catch (e) { toast(e.message, true); btn.disabled = false; }
   });
 }
 
 /* ---------------------------------------------------------------- voices */
+const P0V = { q: '', gender: '', src: '', sample: false };
 async function secVoices() {
   const d = await api('/voices');
   S.voices = d.voices || []; S.presets = d.presets || {};
   const prov = d.provider || {};
   const presets = d.presets || {};
   const presetNames = Array.isArray(presets) ? presets.map((x) => x.name || x.id || x) : Object.keys(presets);
+  const voices = S.voices;
+  const withSample = voices.filter((v) => v.locked).length;
+  const mine = voices.filter((v) => v.builtin === false).length;
+  const ok = prov.status === 'available';
+  const chips = (key, list) => list.map(([v, l]) =>
+    `<button type="button" class="p0-chip" data-chip="${key}" data-v="${v}" aria-pressed="${P0V[key] === v}">${l}</button>`).join('');
   main.innerHTML = `
-    ${head('🎙 Voices', 'Real voices from the existing Khmer Studio library. Assignment is used by story narration and dubbing.',
-      `<button data-goto="story">Story → Video</button><button data-goto="dubbing">Dubbing</button>`)}
+    ${head('🎙 Voices', 'The Khmer voice library used for story narration, character lines and dubbing. Listen, filter and pick the project narrator. · បណ្ណាល័យសំឡេង',
+      `<button data-goto="characters">👥 Characters</button><button data-goto="story">Story → Video</button><button data-goto="dubbing">Dubbing</button>`)}
     <div class="stat-grid">
-      <div class="stat"><div class="k">Khmer TTS</div><div class="v" style="font-size:17px">${esc(prov.status || 'unknown')}</div><div class="s">${esc(prov.note || '')}</div></div>
-      <div class="stat"><div class="k">Voices</div><div class="v">${(d.voices || []).length}</div><div class="s">built-in + cloned</div></div>
+      <div class="stat"><div class="k">Khmer TTS</div><div class="v" style="font-size:17px"><span class="p0-tag ${ok ? 'ok' : 'warn'}" style="font-size:13px;line-height:22px">${esc(prov.status || 'unknown')}</span></div><div class="s">${esc(prov.note || '')}</div></div>
+      <div class="stat"><div class="k">Voices</div><div class="v">${voices.length}</div><div class="s">${voices.length - mine} built-in · ${mine} yours</div></div>
+      <div class="stat"><div class="k">With sample ♪</div><div class="v">${withSample}</div><div class="s">locked samples sound the same every time</div></div>
       <div class="stat"><div class="k">Presets</div><div class="v">${presetNames.length}</div><div class="s">${esc(presetNames.slice(0, 4).join(', '))}</div></div>
     </div>
-    <div class="card flush"><h3>Voice library <span class="hint">preview and cloning live in the existing editor's Voice Studio</span></h3>
-      <div class="card-body"><div class="plist">
-        ${(d.voices || []).map((v) => `<div class="pcard" style="cursor:default">
-          <div class="t">${esc(v.name || v.id)}</div>
-          <div class="m">${[v.gender, v.age].filter(Boolean).map(esc).join(' · ') || '—'}</div>
-          <div class="m" style="margin-top:4px">${esc(v.note || v.desc || '')}</div>
-          <div class="m mono" style="margin-top:4px">${esc(v.id)}${v.locked ? ' · sample locked' : ''}${v.builtin === false ? ' · user' : ''}</div>
-        </div>`).join('') || '<div class="hint">No voices found.</div>'}
-      </div></div>
+    <div id="p0Narr"></div>
+    <div class="p0-vtools" role="search">
+      <div class="p0-search"><label class="p0-sr" for="vq">Search voices</label>
+        <input type="search" id="vq" placeholder="Search name, description or id… · ស្វែងរក" value="${esc(P0V.q)}"></div>
+      <div class="p0-chips" role="group" aria-label="Gender filter"><span class="k">Gender</span>${chips('gender', [['', 'All'], ['female', '♀ Female'], ['male', '♂ Male']])}</div>
+      <div class="p0-chips" role="group" aria-label="Source filter"><span class="k">Source</span>${chips('src', [['', 'All'], ['builtin', 'Built-in'], ['user', 'My voices']])}</div>
+      <label class="inline p0-chk"><input type="checkbox" id="vSample" ${P0V.sample ? 'checked' : ''}> Has sample ♪</label>
+      <span class="hint" id="vCount" role="status" aria-live="polite"></span>
     </div>
-    <div class="alert">If Khmer TTS shows <b>unavailable</b>, install the missing local modules. The studio will never pretend to generate audio.</div>`;
+    <div id="vGrid" class="p0-voices"></div>
+    ${ok ? '' : '<div class="alert warn" style="margin-top:14px">Khmer TTS is <b>unavailable</b>: install the missing local modules. The studio never pretends to generate audio.</div>'}
+    <div class="hint" style="margin-top:12px">Create, clone or lock voice samples in the Timeline Editor's Voice Studio. ♪ = a locked sample is available to preview.</div>`;
+  const narrator = () => (S.project && S.project.settings && S.project.settings.voice) || '';
+  const drawNarr = () => {
+    const box = $('#p0Narr');
+    if (!S.project) {
+      box.innerHTML = '<div class="p0-narrbar none">ℹ️ <span>Open a project (top bar) to choose its narrator voice from this library.</span></div>';
+      return;
+    }
+    const v = voices.find((x) => x.id === narrator());
+    box.innerHTML = `<div class="p0-narrbar ${v ? '' : 'none'}">${v ? p0Avatar(v.name, 'sm') : '🎙'}
+      <div><div class="hint">Narrator of “${esc(S.project.title)}” · អ្នកអានគម្រោង</div>
+      <b>${v ? esc(p0VoiceLabel(v)) : (narrator() ? esc(narrator()) + ' (not in library)' : 'not set')}</b></div>
+      <span class="spacer"></span>${v ? `<button class="small" data-play-id="${esc(v.id)}" aria-pressed="false" ${v.locked ? '' : 'disabled'}>▶ Play</button>` : ''}</div>`;
+  };
+  const match = (v) => {
+    const q = P0V.q.trim().toLowerCase();
+    if (q && ![v.name, v.id, v.desc, v.note, v.gender, v.age].some((x) => String(x || '').toLowerCase().includes(q))) return false;
+    if (P0V.gender && v.gender !== P0V.gender) return false;
+    if (P0V.src === 'builtin' && v.builtin === false) return false;
+    if (P0V.src === 'user' && v.builtin !== false) return false;
+    if (P0V.sample && !v.locked) return false;
+    return true;
+  };
+  const vcard = (v) => {
+    const on = S.project && narrator() === v.id;
+    return `<article class="p0-voice ${on ? 'on' : ''}" aria-label="${esc(v.name || v.id)}">
+      <header>${p0Avatar(v.name || v.id)}<div><div class="t">${esc(v.name || v.id)}</div>
+        <div class="p0-badges">${v.gender ? `<span class="p0-tag acc">${v.gender === 'female' ? '♀' : v.gender === 'male' ? '♂' : ''} ${esc(v.gender)}</span>` : ''}
+          ${v.age ? `<span class="p0-tag">${esc(v.age)}</span>` : ''}
+          <span class="p0-tag">${v.builtin === false ? 'mine' : 'built-in'}</span>
+          ${v.locked ? '<span class="p0-tag ok">♪ sample</span>' : ''}</div></div></header>
+      <p class="desc">${esc(v.desc || v.note || 'No description.')}</p>
+      <code class="vid mono">${esc(v.id)}</code>
+      <footer>
+        <button class="small" data-play-id="${esc(v.id)}" aria-pressed="false" ${v.locked ? '' : 'disabled title="No sample yet — lock one in Voice Studio"'} aria-label="Play sample of ${esc(v.name || v.id)}">▶ Play</button>
+        <span class="spacer"></span>
+        ${S.project ? (on ? '<span class="p0-tag ok">✓ Project narrator</span>'
+          : `<button class="small primary" data-narr="${esc(v.id)}">Use as project narrator</button>`) : ''}
+      </footer>
+    </article>`;
+  };
+  const draw = () => {
+    const list = voices.filter(match);
+    $('#vGrid').innerHTML = list.map(vcard).join('')
+      || '<div class="empty" style="grid-column:1/-1"><span class="big">🔎</span>No voices match these filters.</div>';
+    $('#vCount').textContent = `${list.length} of ${voices.length}`;
+  };
+  drawNarr(); draw();
+  $('#vq').addEventListener('input', (e) => { P0V.q = e.target.value; draw(); });
+  $('#vSample').addEventListener('change', (e) => { P0V.sample = e.target.checked; draw(); });
+  main.querySelector('.p0-vtools').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-chip]');
+    if (!c) return;
+    P0V[c.dataset.chip] = c.dataset.v;
+    $$(`[data-chip="${c.dataset.chip}"]`).forEach((b) => b.setAttribute('aria-pressed', String(b === c)));
+    draw();
+  });
+  const onClick = async (e) => {
+    const pl = e.target.closest('[data-play-id]');
+    if (pl) { p0PlaySample(pl.dataset.playId, pl); return; }
+    const nb = e.target.closest('[data-narr]');
+    if (!nb || !S.project) return;
+    nb.disabled = true;
+    try {
+      const dd = await api(`/projects/${encodeURIComponent(S.project.id)}`, { method: 'PATCH', body: { settings: { ...(S.project.settings || {}), voice: nb.dataset.narr } } });
+      S.project = dd;
+      const v = voices.find((x) => x.id === nb.dataset.narr);
+      toast(`Narrator set to ${v ? v.name : nb.dataset.narr} · បានកំណត់អ្នកអាន`);
+      p0StopSample(); drawNarr(); draw();
+    } catch (err) { toast(err.message, true); nb.disabled = false; }
+  };
+  $('#vGrid').addEventListener('click', onClick);
+  $('#p0Narr').addEventListener('click', onClick);
 }
 
 /* ---------------------------------------------------------------- storyboard */
@@ -1476,25 +2266,26 @@ async function secSettings() {
   const st = d.settings || {};
   const usage = d.usage || {};
   main.innerHTML = `
-    ${head('⚙️ Settings', 'Limits and defaults for AI Studio. Existing editor projects and resources are untouched.',
+    ${head('⚙️ Settings', 'Appearance, limits and defaults for AI Studio. Existing editor projects and resources are untouched.',
       `<button data-goto="providers">AI Providers</button>`)}
+    <div class="card" id="apCard"><div class="hint">Loading appearance…</div></div>
     <div class="two">
       <div class="card"><h3>Processing limits</h3>
         <div class="grid2">
-          <div><label>Max upload (MB)</label><input type="number" id="stUpload" value="${esc(st.max_upload_mb)}" min="1"></div>
-          <div><label>Max duration (seconds)</label><input type="number" id="stDuration" value="${esc(st.max_duration_s)}" min="60"></div>
+          <div><label for="stUpload">Max upload (MB)</label><input type="number" id="stUpload" value="${esc(st.max_upload_mb)}" min="1"></div>
+          <div><label for="stDuration">Max duration (seconds)</label><input type="number" id="stDuration" value="${esc(st.max_duration_s)}" min="60"></div>
         </div>
         <div class="grid2">
-          <div><label>Max concurrent jobs</label><input type="number" id="stConcurrent" value="${esc(st.max_concurrent_jobs)}" min="1" max="8"></div>
-          <div><label>Default resolution</label><select id="stResolution">
+          <div><label for="stConcurrent">Max concurrent jobs</label><input type="number" id="stConcurrent" value="${esc(st.max_concurrent_jobs)}" min="1" max="8"></div>
+          <div><label for="stResolution">Default resolution</label><select id="stResolution">
             ${['720p', '1080p', '1440p', '4k'].map((x) => `<option ${st.default_resolution === x ? 'selected' : ''}>${x}</option>`).join('')}
           </select></div>
         </div>
         <div class="grid2">
-          <div><label>Render quality</label><select id="stQuality">
+          <div><label for="stQuality">Render quality</label><select id="stQuality">
             ${['high', 'medium', 'low'].map((x) => `<option ${st.render_quality === x ? 'selected' : ''}>${x}</option>`).join('')}
           </select></div>
-          <div><label>Allow 4K timelines</label><label class="inline"><input type="checkbox" id="st4k" ${st.allow_4k ? 'checked' : ''}> Enable</label></div>
+          <div><label id="st4kLbl">Allow 4K timelines</label><label class="inline"><input type="checkbox" id="st4k" aria-labelledby="st4kLbl st4kOn" ${st.allow_4k ? 'checked' : ''}> <span id="st4kOn">Enable</span></label></div>
         </div>
         <div class="row" style="margin-top:12px"><button class="primary" id="stSave">Save settings</button></div>
       </div>
@@ -1518,7 +2309,13 @@ async function secSettings() {
     <div class="card"><h3>Render queue <span class="spacer"></span><button class="small" id="qRefresh">↻ Refresh</button></h3>
       <div id="queueBody"><div class="hint">Loading…</div></div></div>
     <div class="alert warn">This is a local single-user studio: there is no authentication layer. Run it on 127.0.0.1 and do not expose the port to the internet.</div>`;
-  await fillQueue('#queueBody');
+  const apCard = $('#apCard');
+  if (window.Appearance) {
+    window.Appearance.renderPanel(apCard).catch((e) => {
+      if (apCard.isConnected) apCard.innerHTML = `<div class="alert error">${esc(e.message)}</div>`;
+    });
+  } else apCard.remove();
+  // bind before any await: the user may leave Settings while the queue loads
   $('#qRefresh').addEventListener('click', () => fillQueue('#queueBody'));
   $('#stSave').addEventListener('click', async () => {
     try {
@@ -1533,6 +2330,7 @@ async function secSettings() {
       toast('Settings saved'); render();
     } catch (e) { toast(e.message, true); }
   });
+  await fillQueue('#queueBody');
 }
 
 /* ================================================================== router */

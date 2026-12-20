@@ -69,7 +69,7 @@ function hlRenderSetup(box) {
     const labels = { audio: '🎧 កំពុងអានសំឡេង...', detect: '🔍 កំពុងស្គាល់ភាសា...', load: '📦 កំពុងផ្ទុក Model...', transcribe: '📝 កំពុងស្ដាប់ និងសរសេរ',
       energy: '🎭 កំពុងវាស់ថាមពលសំឡេង...', motion: '🎞 កំពុងមើលចលនារូបភាព...', ai: '🧠 AI កំពុងអានអត្ថបទ រកឈុតល្អ', titles: '🏷 កំពុងដាក់ចំណងជើង...' };
     const st = await pollJob(job, s => {
-      prog.textContent = `${labels[s.stage] || '⏳'}${s.current && s.stage === 'ai' ? ` ${s.current}` : ''}${s.detected ? ` · ភាសា: ${langLabel(s.detected)}` : ''} · ${Math.round((performance.now() - t0) / 1000)}s`;
+      prog.textContent = progressLine(s, (performance.now() - t0) / 1000, `${labels[s.stage] || '⏳'}${s.current && s.stage === 'ai' ? ` ${s.current}` : ''}${s.detected ? ` · ភាសា: ${langLabel(s.detected)}` : ''}`);
       bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
     });
     if (st.status !== 'done') {
@@ -181,10 +181,15 @@ async function hlMake(box) {
     // 2) one Auto Reframe job for all of them
     if (HL.opts.shape) {
       const [W, H] = HL.opts.shape.split('x').map(Number);
-      prog.textContent = '📐 AI កំពុង Reframe តាមមុខមនុស្ស...';
+      const label = '📐 AI កំពុង Reframe តាមមុខមនុស្ស...';
+      const reframeStarted = performance.now();
+      prog.textContent = progressLine(null, 0, label);
       const items = projects.map(({ x, v }) => ({ clip: v.id, media: m.id, in: x.start, len: v.dur }));
       const job = (await api(`/api/projects/${S.pid}/reframe`, { method: 'POST', body: { items, width: W, height: H, mode: 'smooth' } })).job;
-      const st = await pollJob(job, s => { bar.style.width = `${Math.round((s.progress || 0) * 100)}%`; });
+      const st = await pollJob(job, s => {
+        prog.textContent = progressLine(s, (performance.now() - reframeStarted) / 1000, label);
+        bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
+      });
       if (st.status !== 'done') throw new Error(st.error || 'Reframe failed');
       for (const { p, v } of projects) rfApply(p, st.results.filter(r => r.clip === v.id), new Set([v.id]), W, H, 'smooth', true);
     }
@@ -198,7 +203,7 @@ async function hlMake(box) {
     }
     // 3) save as new projects (+ export)
     for (const [k, { x, p }] of projects.entries()) {
-      prog.textContent = `💾 កំពុងបង្កើតគម្រោង ${k + 1}/${projects.length}: ${x.title_tr || x.title}`;
+      prog.textContent = `${jobPct({ progress: k / projects.length })}% · 💾 កំពុងបង្កើតគម្រោង ${k + 1}/${projects.length}: ${x.title_tr || x.title}`;
       bar.style.width = `${Math.round((k / projects.length) * 100)}%`;
       const res = await api(`/api/projects/${S.pid}/duplicate`, { method: 'POST', body: { project: p, name: p.name } });
       const item = { id: res.id, name: p.name, file: null };

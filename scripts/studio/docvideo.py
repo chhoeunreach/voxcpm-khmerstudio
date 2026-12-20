@@ -21,6 +21,13 @@ from typing import Any, Callable
 
 from render import caption_units
 
+
+def clean_caption_style(raw: Any) -> dict[str, Any]:
+    """aistudio.content.clean_caption_style, imported lazily: docvideo is also used by the TTS code
+    (khprosody / langmix), which must not pull in the AI Studio web stack."""
+    from aistudio.content import clean_caption_style as clean
+    return clean(raw)
+
 DOC_EXTS = {".pptx", ".docx", ".txt"}
 PICTURE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}  # what FFmpeg reads well (no EMF/WMF)
 FX_DEFAULT = {"brightness": 1, "contrast": 1, "saturate": 1, "grayscale": 0, "sepia": 0, "hue": 0, "blur": 0, "vignette": 0}
@@ -410,17 +417,19 @@ def text_clip(track: str, start: float, dur: float, text: str, x: float, y: floa
 
 
 def layout(W: int, H: int) -> dict[str, float]:
-    """Caption/title sizes and positions for the frame shape."""
+    """Caption/title layout, including the short-edge scale for 1080p caption sizes."""
     portrait, square = H > W * 1.2, abs(W - H) <= W * 0.2
     k = min(W, H) / 1080
+    frame = {"k": k, "cap_mid_y": H * 0.5, "cap_top_y": H * (0.2 if portrait else 0.14)}
     if portrait:
-        return {"cap_size": 64 * k, "cap_y": H * 0.76, "cap_chars": 26, "title_size": 84 * k, "title_y": H * 0.2}
+        return {**frame, "cap_size": 64 * k, "cap_y": H * 0.76, "cap_chars": 26, "title_size": 84 * k, "title_y": H * 0.2}
     if square:
-        return {"cap_size": 58 * k, "cap_y": H * 0.84, "cap_chars": 32, "title_size": 84 * k, "title_y": H * 0.14}
-    return {"cap_size": 60 * k, "cap_y": H * 0.87, "cap_chars": 46, "title_size": 96 * k, "title_y": H * 0.12}
+        return {**frame, "cap_size": 58 * k, "cap_y": H * 0.84, "cap_chars": 32, "title_size": 84 * k, "title_y": H * 0.14}
+    return {**frame, "cap_size": 60 * k, "cap_y": H * 0.87, "cap_chars": 46, "title_size": 96 * k, "title_y": H * 0.12}
 
 
-def caption_props(opts: dict[str, Any], lay: dict[str, float], font: str) -> dict[str, Any]:
+def caption_props(opts: dict[str, Any], lay: dict[str, float], font: str, *,
+                  fonts: dict[str, Any] | None = None) -> dict[str, Any]:
     style = opts.get("cap_style", "outline")
     p: dict[str, Any] = {
         "font": font, "size": round(lay["cap_size"]), "color": opts.get("cap_color", "#ffffff"), "bold": True,
@@ -437,6 +446,23 @@ def caption_props(opts: dict[str, Any], lay: dict[str, float], font: str) -> dic
         p.update(fadeIn=0.15, fadeOut=0.1)
     elif entrance == "slide":
         p["_slide"] = True
+    if "caption" in opts:
+        caption = clean_caption_style(opts["caption"])
+        family = caption.get("font")
+        if family and (fonts is None or family in fonts):
+            p["font"] = family
+        if caption.get("size") is not None:
+            p["size"] = round(caption["size"] * lay["k"])
+        for key in ("color", "bold", "outlineColor", "shadow", "box", "boxColor", "boxOpacity", "hlColor"):
+            if key in caption:
+                p[key] = caption[key]
+        for key in ("letterSpacing", "outline", "boxPad"):  # px at 1080p, like size
+            if key in caption:
+                p[key] = round(caption[key] * lay["k"], 2)
+        if "anim" in caption:
+            p["capAnim"] = caption["anim"]
+        y_key = {"top": "cap_top_y", "middle": "cap_mid_y", "bottom": "cap_y"}
+        p["y"] = lay[y_key[caption.get("position", "bottom")]]
     return p
 
 
@@ -509,8 +535,8 @@ def build_project(
     lay = layout(W, H)
     font = next((f for f in ("Kantumruy Pro", "Khmer OS Battambang", "Khmer OS Siemreap", "Leelawadee UI") if f in fonts),
                 "Kantumruy Pro")
-    cap = caption_props(opts, lay, font)
-    slide_in = bool(cap.pop("_slide", False))
+    cap = caption_props(opts, lay, font, fonts=fonts)
+    scene_styles = opts.get("scene_styles") or []
     lead, gap = 0.3, max(0.0, float(opts.get("gap", 0.6)))
     silent_dur = max(1.0, float(opts.get("silent_dur", 3.0)))
     trans = opts.get("transition", "dissolve")
@@ -593,15 +619,24 @@ def build_project(
             vclip = audio_clip(voice_m, "A1", snap(start + lead, fps), round(vdur, 4))
             clips.append(vclip)
             if opts.get("captions", True):
+                scene_style = clean_caption_style(scene_styles[i]) if i < len(scene_styles) else {}
+                scene_cap = cap
+                if scene_style:
+                    effective = {**clean_caption_style(opts.get("caption")), **scene_style}
+                    scene_cap = caption_props({**opts, "caption": effective}, lay, font, fonts=fonts)
+                cap_y = scene_cap.get("y", lay["cap_y"])
+                clip_props = {key: value for key, value in scene_cap.items() if key not in ("y", "_slide")}
                 caps = [p for sg in segs for p in split_caption_units(
                     sg["text"], float(sg["start"]), float(sg["end"]), int(lay["cap_chars"]))]
                 for sg in caps:
                     cs = snap(start + lead + float(sg["start"]), fps)
                     cd = max(0.4, round(float(sg["end"]) - float(sg["start"]), 4))
-                    c = text_clip("T1", cs, cd, sg["text"], W / 2, lay["cap_y"], **{k: (dict(v) if isinstance(v, dict) else v) for k, v in cap.items()})
+                    c = text_clip("T1", cs, cd, sg["text"], W / 2, cap_y,
+                                  **{key: dict(value) if isinstance(value, dict) else value
+                                     for key, value in clip_props.items()})
                     c["voice"] = vclip["id"]  # regenerating the voice replaces its captions
-                    if slide_in:
-                        c["kf"] = {"y": [[0, lay["cap_y"] + lay["cap_size"]], [0.2, lay["cap_y"]]]}
+                    if scene_cap.get("_slide"):
+                        c["kf"] = {"y": [[0, cap_y + lay["cap_size"]], [0.2, cap_y]]}
                         c["kfEase"] = True
                         c["fadeIn"] = 0.2
                     clips.append(c)

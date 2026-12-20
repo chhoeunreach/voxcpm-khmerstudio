@@ -648,6 +648,204 @@ def login(url, state_path: Path, *, confirmed, progress=None, cancelled=None,
             browser.close()
 
 
+_USE_WINDOW = "សូមចុច «បើក Browser ដើម្បី Login» ហើយ Login ដោយដៃ។ (Use the browser window instead)"
+_NO_FORM = "រកមិនឃើញប្រអប់ Login នៅតំណនេះទេ។ សូមដាក់តំណទំព័រ Login ឬ" + _USE_WINDOW.removeprefix("សូម")
+_HUMAN_LOGIN = "System នេះត្រូវការលេខកូដ Captcha ឬការបញ្ជាក់បន្ថែម។ " + _USE_WINDOW
+_LOGIN_OFF_SITE = "ទំព័រ Login នៅលើគេហទំព័រផ្សេង ដូច្នេះមិនបានបញ្ជូនពាក្យសម្ងាត់ទេ។ " + _USE_WINDOW
+_REJECTED = "Login មិនបានសម្រេច។ សូមពិនិត្យឈ្មោះអ្នកប្រើ និងពាក្យសម្ងាត់។ (Login was not accepted)"
+_NO_USER = "សូមបំពេញឈ្មោះអ្នកប្រើ។ (User name is required)"
+
+# Finds the login form and marks its fields; also says what stands in the way of an automatic login.
+_LOGIN_FORM = """() => {
+    const seen = el => el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})
+        && el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().height > 1;
+    const about = el => [el.name, el.id, el.placeholder, el.autocomplete, el.getAttribute('aria-label'),
+        ...[...(el.labels || [])].map(label => label.innerText)].join(' ').toLowerCase();
+    document.querySelectorAll('[data-studio-login]').forEach(el => el.removeAttribute('data-studio-login'));
+    const inputs = [...document.querySelectorAll('input')].filter(el => !el.disabled && !el.readOnly && seen(el));
+    const code = /captcha|one-time|\\botp\\b|2fa|mfa|two.?factor|verification|authenticator/;
+    const passwords = inputs.filter(el => el.type === 'password' && !code.test(about(el)));
+    const texts = inputs.filter(el => ['text', 'email', 'tel', 'number'].includes(el.type));
+    const human = texts.some(el => code.test(about(el)))
+        || [...document.querySelectorAll('iframe[src*="captcha" i], iframe[src*="challenges.cloudflare" i]')]
+            .some(el => seen(el) && !/size=invisible/.test(el.src));
+    const password = passwords[0] || null;
+    const scope = password?.form || document;
+    const named = /user|e-?mail|login|phone|mobile|account|ឈ្មោះ|គណនី|ទូរស័ព្ទ|អ៊ីមែល/;
+    const near = texts.filter(el => scope.contains(el) && !code.test(about(el)) && !/search|ស្វែងរក/.test(about(el))
+        && (!password || el.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const user = near.find(el => el.autocomplete === 'username') || near.findLast(el => named.test(about(el)))
+        || (password ? near.at(-1) : null) || null;
+    const area = password?.form || user?.form || document;
+    const words = /log\\s*-?in|sign\\s*-?in|continue|next|submit|enter|ចូល|បន្ត/i;
+    const other = /google|facebook|microsoft|apple|github|telegram|regist|sign\\s*-?up|forgot|reset|ភ្លេច|ចុះឈ្មោះ/i;
+    const buttons = [...area.querySelectorAll('button, input[type=submit], input[type=image], [role=button]')]
+        .filter(el => !el.disabled && seen(el));
+    const text = el => `${el.innerText || ''} ${el.value || ''} ${el.getAttribute('aria-label') || ''}`;
+    const submit = buttons.find(el => words.test(text(el)) && !other.test(text(el)))
+        || buttons.find(el => el.form && el.type === 'submit' && !other.test(text(el))) || null;
+    user?.setAttribute('data-studio-login', 'user');
+    password?.setAttribute('data-studio-login', 'password');
+    submit?.setAttribute('data-studio-login', 'submit');
+    const link = [...document.querySelectorAll('a[href]')].find(el => seen(el) && el.origin === location.origin
+        && /log\\s*-?in|sign\\s*-?in|ចូលគណនី|ចូលប្រព័ន្ធ/i.test(el.innerText) && !other.test(el.innerText));
+    const alert = [...document.querySelectorAll('[role=alert], .alert-danger, .invalid-feedback, .text-danger, .error, '
+        + '.error-message, .help-block, .toast-error, .toast-message, .swal2-popup, .ant-form-item-explain-error, .Mui-error, '
+        + '.el-form-item__error, .el-message--error')].filter(el => seen(el) && el.innerText.trim().length > 3)
+        .map(el => el.innerText.trim().replace(/\\s+/g, ' '))[0] || '';
+    return {user: !!user, password: !!password, passwords: passwords.length, submit: !!submit, human, alert,
+        link: link?.href || '', old: !!window.__studioLogin, ready: document.readyState === 'complete'};
+}"""
+
+
+def _same_site(first, second):
+    """The typed address, also after http -> https or with/without www: the only place the password may go."""
+    one, two = urlsplit(first), urlsplit(second)
+    if two.scheme not in {"http", "https"} or (one.scheme == "https" and two.scheme == "http"):
+        return False
+    if (one.hostname or "").removeprefix("www.") != (two.hostname or "").removeprefix("www."):
+        return False
+    return one.port == two.port or one.scheme != two.scheme
+
+
+def sign_in(url, state_path: Path, *, user: str, password: str, progress=None, cancelled=None) -> None:
+    """Log in with the given account and save only the session. The password is never stored, logged or put in an error."""
+    url = normalize_url(url)
+    check, report = _callbacks(progress, cancelled)
+    check()
+    api = _playwright()
+    with api.sync_playwright() as playwright:
+        browser = _launch(playwright, api.Error, headless=True)
+        try:
+            context = browser.new_context(accept_downloads=False, viewport={"width": 1366, "height": 768})
+            page = context.new_page()
+            dialogs, status = [], [200]
+
+            def on_dialog(dialog):
+                dialogs.append(dialog.message)
+                dialog.dismiss()
+
+            def on_response(response):
+                try:
+                    if response.request.is_navigation_request() and response.frame == page.main_frame:
+                        status[0] = response.status
+                except api.Error:
+                    pass
+
+            page.on("dialog", on_dialog)
+            page.on("response", on_response)
+
+            def look():
+                check()
+                try:
+                    return _bounded_eval(page, _LOGIN_FORM, 1500)
+                except api.Error:  # the page is being replaced
+                    if page.is_closed():
+                        raise WebsiteError(_LOAD_FAILED) from None
+                    return None
+
+            def wait_form(want, seconds):
+                end, found = monotonic() + seconds, None
+                while monotonic() < end:
+                    found = look() or found
+                    if found and any(found[key] for key in want):
+                        page.wait_for_timeout(300)  # scripts of the page attach to the fields just after they appear
+                        return look() or found
+                    page.wait_for_timeout(200)
+                return found
+
+            def fill(name, value):
+                if not _same_site(url, page.url):
+                    raise WebsiteError(_LOGIN_OFF_SITE)
+                page.locator(f'[data-studio-login="{name}"]').fill(value, timeout=5000)
+
+            def send(field, form):
+                page.evaluate("() => { window.__studioLogin = true; }")
+                status[0] = 200
+                if form["submit"]:
+                    page.locator('[data-studio-login="submit"]').click(timeout=5000, no_wait_after=True)
+                else:
+                    page.locator(f'[data-studio-login="{field}"]').press("Enter", timeout=5000, no_wait_after=True)
+
+            try:
+                report(0.1, "🔐 កំពុងបើកទំព័រ Login...")
+                try:
+                    page.goto(url, wait_until="domcontentloaded", timeout=25000)
+                except api.TimeoutError:
+                    raise WebsiteError(_TIMEOUT) from None
+                form = wait_form(("password", "user"), 8)
+                if form and not form["password"] and not form["user"] and form["link"]:
+                    page.goto(form["link"], wait_until="domcontentloaded", timeout=25000)
+                    form = wait_form(("password", "user"), 8)
+                if not form or not (form["password"] or form["user"]):
+                    raise WebsiteError(_LOGIN_OFF_SITE if not _same_site(url, page.url) else _NO_FORM)
+                if form["human"]:
+                    raise WebsiteError(_HUMAN_LOGIN)
+                if form["user"] and not user:
+                    raise WebsiteError(_NO_USER)
+                report(0.4, "🔐 កំពុងបំពេញគណនី...")
+                if not form["password"]:  # the user name first, the password on the next screen
+                    fill("user", user)
+                    send("user", form)
+                    form = wait_form(("password", "human"), 12)
+                    if not form or not form["password"]:
+                        raise WebsiteError(_HUMAN_LOGIN if form and form["human"] else _REJECTED)
+                    if form["human"]:
+                        raise WebsiteError(_HUMAN_LOGIN)
+                elif form["user"]:
+                    fill("user", user)
+                before = form["alert"]
+                fill("password", password)
+                send("password", form)
+                report(0.6, "🔐 កំពុងចូល System...")
+
+                end, since, last = monotonic() + 30, monotonic(), None
+                while True:
+                    page.wait_for_timeout(200)
+                    now = look()
+                    if now is None:
+                        state = None
+                    elif now["human"]:
+                        state = "human"
+                    elif now["passwords"] > 1:
+                        state = "human"  # it wants a new password
+                    elif now["password"]:
+                        message = now["alert"] if not now["old"] or now["alert"] != before else ""
+                        state = "rejected" if dialogs or message or (not now["old"] and now["ready"]) else None
+                    else:
+                        state = "in" if now["ready"] else None
+                    if state != last:
+                        since, last = monotonic(), state
+                    if state and monotonic() - since >= 1.5:
+                        break
+                    if monotonic() > end:
+                        state = state or ("rejected" if now and now["password"] else "in" if now else None)
+                        break
+                if state == "human":
+                    raise WebsiteError(_HUMAN_LOGIN)
+                if state != "in":
+                    said = (dialogs[-1] if dialogs else (now or {}).get("alert") or "")[:150]
+                    private = [word for word in (user, password) if word]
+                    if any(word.casefold() in said.casefold() for word in private):
+                        said = ""  # the message ends up in the job history
+                    raise WebsiteError(_REJECTED + (f" — «{said}»" if said else ""))
+                if status[0] >= 400:
+                    raise WebsiteError(f"System ឆ្លើយកំហុស HTTP {status[0]} ក្រោយពេល Login។ " + _USE_WINDOW)
+                session = _bounded_eval(page, """() => ({origin: location.origin,
+                    entries: Object.fromEntries(Object.entries(sessionStorage))})""", 3000)
+                check()
+                _save_state(state_path, {**context.storage_state(), "sessionStorage": session})
+            except api.Error:  # its text can hold the typed values
+                check()
+                raise WebsiteError(_LOAD_FAILED) from None
+            except OSError:
+                raise WebsiteError(_STATE_FAILED) from None
+            if progress:
+                progress(1, "បានរក្សាទុកការចូលគណនី")
+        finally:
+            browser.close()
+
+
 def _read_state(path):
     if path is None:
         return {}, None

@@ -165,8 +165,10 @@ async function runTTSBatch(text) {
     const secs = Math.round((performance.now() - t0) / 1000);
     const doneN = st.done || 0;
     const totalN = st.total || combos.length || 1;
-    const pct = Math.round((doneN / Math.max(1, totalN)) * 100);
-    btn.textContent = `⏳ ${doneN}/${totalN} · ${secs}s`;
+    // the server fills each voice's share sentence by sentence; finished voices are the floor
+    const pct = Math.max(jobPct(st), Math.round((doneN / Math.max(1, totalN)) * 100));
+    const left = jobLeft({ progress: pct / 100 }, secs);
+    btn.textContent = `⏳ ${pct}% · ${doneN}/${totalN} · ${secs}s${left ? ` · ${left}` : ''}`;
     state.textContent = `${st.current || ''}${secs < 200 && !(st.done) ? ' (លើកដំបូងត្រូវផ្ទុក Model ១–៣ នាទី)' : ''}`;
     if (window.VoiceProg) VoiceProg.update(st.current || `កំពុងបង្កើតសំឡេង ${doneN}/${totalN}`, pct, `${doneN}/${totalN} · ${secs}s`);
     if (st.status !== 'running') break;

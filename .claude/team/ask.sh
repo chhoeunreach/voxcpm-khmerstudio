@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run an outside AI CLI as a team member, inside an isolated folder.
-#   ask.sh <chatgpt|opencode|gemini> <work-folder> <prompt-file> [read|write]
+#   ask.sh <chatgpt|bionic|opencode|gemini> <work-folder> <prompt-file> [read|write]
 # The work folder must be a COPY holding only the files that member needs:
 # everything in it is sent to that provider. Never point this at the repo itself.
 set -u
@@ -15,6 +15,14 @@ case $who in
     # ~/.codex/config.toml defaults to a local Ollama model; use the ChatGPT login for this run only
     exec codex exec --skip-git-repo-check -s "$sb" -c model_provider=openai \
       -c model_reasoning_effort="${CHATGPT_EFFORT:-medium}" -m "${CHATGPT_MODEL:-gpt-6.2-sol}" "$prompt" </dev/null ;;
+  bionic)
+    # Bionic (LM Studio) on this PC: Codex CLI as the agent harness, Bionic's /v1/responses as the model.
+    # Nothing leaves the PC; needs Bionic running with the model loaded (lms load qwen/qwen4-35b-a3b).
+    sb=workspace-write; [ "$mode" = read ] && sb=read-only
+    exec codex exec --skip-git-repo-check -s "$sb" \
+      -c "model_providers.bionic={name=\"Bionic\",base_url=\"${BIONIC_URL:-http://127.0.0.1:1235/v1}\",wire_api=\"responses\"}" \
+      -c model_provider=bionic -c model_reasoning_effort="${BIONIC_EFFORT:-medium}" \
+      -m "${BIONIC_MODEL:-qwen/qwen4-35b-a3b}" "$prompt" </dev/null ;;
   opencode)
     edit=allow; [ "$mode" = read ] && edit=deny
     # no shell, no web, nothing outside the work folder

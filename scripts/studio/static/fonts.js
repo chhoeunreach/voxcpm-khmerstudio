@@ -93,9 +93,10 @@ async function openFonts() {
     const b = q('#fnInstall');
     b.disabled = true;
     let st;
+    const started = performance.now();
     try {
       const job = (await api('/api/fonts/google', { method: 'POST', body: { families: fams } })).job;
-      st = await pollJob(job, s => { q('#fnState').textContent = s.message || '⬇ ...'; });
+      st = await pollJob(job, s => { q('#fnState').textContent = progressLine(s, (performance.now() - started) / 1000, s.message || '⬇ ...'); });
     } catch (e) { b.disabled = false; return toast(e.message, true, 6000); }
     q('#fnState').textContent = '';
     if (st.status !== 'done') { b.disabled = false; return toast(`❌ ${st.error || st.status}`, true, 8000); }

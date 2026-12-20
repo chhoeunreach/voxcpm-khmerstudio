@@ -74,7 +74,8 @@ def system():
 def save_settings(body: dict[str, Any] = Body(default_factory=dict)):
     svc = service()
     data = _call(svc.store.save_settings, body or {})
-    svc.store.log_activity("settings.updated", "កែប្រែការកំណត់ AI Studio")
+    if set(body or {}) - {"appearance"}:  # the look of the app is not worth an Activity entry
+        svc.store.log_activity("settings.updated", "កែប្រែការកំណត់ AI Studio")
     return {"ok": True, "settings": data}
 
 

@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -174,8 +174,80 @@ def condense(text: str, ratio: float, lang: str) -> str | None:
     return r
 
 
+_REG: dict[str, Any] = {}
+
+
+# ---------------------------------------------------------------- real progress for AI calls
+import time as _time
+
+from jobprogress import current as _progress_now, progress_span  # noqa: F401 - progress_span is used by callers
+
+
+class _Meter:
+    """Turns token counts into a progress fraction: thinking fills the first 15 %, writing the rest
+    (measured against the expected answer length, held below 100 % until the answer is complete)."""
+
+    def __init__(self, report: Callable[..., None], expect: int):
+        self.report, self.expect, self.t0 = report, max(20, expect), _time.time()
+        self.first = 0.0  # when the first token came: speed is measured from there, not from the wait before
+        self.think = self.write = 0
+        self.last = 0.0
+        report(0.0, "📥 the AI is reading the request…")
+
+    def __call__(self, kind: str, n: int) -> None:
+        if kind == "think":
+            self.think = n
+        else:
+            self.write = n
+        now = _time.time()
+        self.first = self.first or now
+        if now - self.last < 0.4:  # a few updates a second is plenty
+            return
+        self.last = now
+        rate = (self.think + self.write) / max(0.5, now - self.first)
+        if self.write:
+            frac = 0.15 + 0.85 * min(0.97, self.write / self.expect)
+            self.report(frac, f"✍ writing · {self.write} tokens · {rate:.0f} tok/s")
+        else:
+            frac = 0.15 * self.think / (self.think + 400)
+            self.report(frac, f"🧠 thinking · {self.think} tokens · {rate:.0f} tok/s")
+
+    def finish(self) -> None:
+        self.report(1.0, f"✓ {self.write} tokens in {_time.time() - self.t0:.0f}s", finished=True)
+
+
+def _remote_chat(system: str, user: str, max_new_tokens: int, temperature: float) -> str | None:
+    """The default LLM provider of AI Studio (e.g. Bionic / LM Studio on this PC), when it is not the
+    built-in local Qwen and it answers. None -> use the local model."""
+    try:
+        if "reg" not in _REG:
+            from pathlib import Path
+            from aistudio.providers import ProviderRegistry
+            _REG["reg"] = ProviderRegistry(Path(__file__).resolve().parents[2] / "studio_data")
+        reg = _REG["reg"]
+        pid = reg.default_for("llm")
+        if not pid or pid == "local-qwen":
+            return None
+        # reasoning models (Qwen4) spend tokens thinking before the answer: leave room for it
+        report = _progress_now()
+        meter = _Meter(report, int(max_new_tokens * 0.6)) if report else None
+        out = reg.chat(pid, system, user, max_tokens=max_new_tokens + 1024, temperature=temperature, on_token=meter)
+        if out and meter is not None:  # an empty answer falls back to the local model, which has its own meter
+            meter.finish()
+        return out or None
+    except Exception as exc:  # server down, model unloaded, ... -> local model
+        if str(exc) == "cancelled":
+            raise
+        print(f"[llm] remote provider failed, using local Qwen: {exc}")
+        return None
+
+
 def chat(system: str, user: str, max_new_tokens: int = 200, temperature: float = 0.0) -> str:
-    """One answer from the shared small language model (greedy, or sampled when temperature > 0)."""
+    """One answer from the default LLM: AI Studio's default provider (Bionic) when it answers,
+    else the shared small local model (greedy, or sampled when temperature > 0)."""
+    remote = _remote_chat(system, user, max_new_tokens, temperature)
+    if remote is not None:
+        return remote
     import torch
     tok, model = llm()
     msg = [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -183,5 +255,19 @@ def chat(system: str, user: str, max_new_tokens: int = 200, temperature: float =
         inp = tok.apply_chat_template(msg, add_generation_prompt=True, return_tensors="pt", return_dict=True).to(_llm["dev"])
         with torch.no_grad():
             sample = {"do_sample": True, "temperature": temperature, "top_p": 0.9} if temperature > 0 else {"do_sample": False}
-            out = model.generate(**inp, max_new_tokens=max_new_tokens, **sample)
+            extra = {}
+            report = _progress_now()
+            if report:  # count the tokens the local model writes, for the same live progress
+                from transformers import StoppingCriteria, StoppingCriteriaList
+                meter, start = _Meter(report, int(max_new_tokens * 0.6)), inp["input_ids"].shape[1]
+
+                class _Count(StoppingCriteria):
+                    def __call__(self, ids, scores, **kw):  # noqa: ANN001
+                        meter("write", int(ids.shape[1] - start))
+                        return torch.zeros(ids.shape[0], dtype=torch.bool, device=ids.device)
+
+                extra["stopping_criteria"] = StoppingCriteriaList([_Count()])
+            out = model.generate(**inp, max_new_tokens=max_new_tokens, **sample, **extra)
+            if report:
+                meter.finish()
         return tok.decode(out[0][inp["input_ids"].shape[1]:], skip_special_tokens=True).strip()

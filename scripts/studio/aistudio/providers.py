@@ -17,13 +17,14 @@ import base64
 import importlib.util
 import json
 import os
+import re
 import shutil
 import ssl
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Callable, Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -42,10 +43,18 @@ CATEGORIES = [
 # (importing torch/transformers would load gigabytes just to draw a settings page).
 CATALOG: list[dict[str, Any]] = [
     {
+        "id": "bionic-llm", "name": "Bionic / LM Studio (local)", "category": "llm", "kind": "local-llm",
+        "description": "Your own Bionic (LM Studio) server on this PC: OpenAI-compatible, no key, nothing leaves the PC.",
+        "capabilities": ["script", "rewrite", "expand", "summarize", "translate"], "enabled": True, "default": True,
+        "default_config": {"base_url": "http://127.0.0.1:1235/v1", "model": "qwen/qwen4-35b-a3b"},
+        "note": "Start Bionic and load the model (lms load qwen/qwen4-35b-a3b). When it does not answer, "
+                "script writing falls back to Local Qwen 2.5-3B.",
+    },
+    {
         "id": "local-qwen", "name": "Local Qwen 2.5-3B", "category": "llm", "kind": "local",
         "description": "Offline script writing, rewriting and shortening (scripts/studio/dubfit.py).",
         "capabilities": ["script", "rewrite", "expand", "summarize", "condense", "motion-plan"],
-        "modules": ["torch", "transformers", "dubfit"], "enabled": True, "default": True,
+        "modules": ["torch", "transformers", "dubfit"], "enabled": True, "default": False,
         "note": "Model weights download on first use (~6 GB). Khmer output is written in English then translated by NLLB.",
     },
     {
@@ -192,21 +201,21 @@ class ProviderRegistry:
             return "unavailable", "missing Python module(s): " + ", ".join(missing)
         return "available", "installed locally"
 
-    def _probe_local_http(self, base: str) -> bool:
+    def _probe_local_http(self, base: str, path: str = "/sdapi/v1/options") -> bool:
         """Cheap reachability check for a local inference server, cached 15s."""
         base = base.rstrip("/")
-        hit = self._probe_cache.get(base)
+        hit = self._probe_cache.get(base + path)
         if hit and time.time() - hit[0] < 15:
             return hit[1]
         ok = False
         try:
-            url = base + "/sdapi/v1/options"
+            url = base + path
             req = urllib.request.Request(url, headers={"User-Agent": "KhmerStudio/1.0"})
             with urllib.request.urlopen(req, timeout=0.6, context=ssl.create_default_context()) as r:
                 ok = r.status < 500
         except Exception:
             ok = False
-        self._probe_cache[base] = (time.time(), ok)
+        self._probe_cache[base + path] = (time.time(), ok)
         return ok
 
     def status(self, provider_id: str) -> dict[str, Any]:
@@ -215,6 +224,16 @@ class ProviderRegistry:
         enabled = bool(state.get("enabled"))
         if item["kind"] == "local":
             status, note = self._local_status(item)
+        elif item["kind"] == "local-llm":
+            base = str((state.get("config") or {}).get("base_url") or "").strip()
+            if not enabled:
+                status, note = "disabled", "provider is disabled"
+            elif not base:
+                status, note = "unavailable", "Set the server URL in Configuration"
+            elif self._probe_local_http(base, "/models"):
+                status, note = "available", "local LLM server reachable"
+            else:
+                status, note = "unavailable", f"cannot reach {base} (is Bionic running?)"
         elif item["kind"] == "local-http":
             base = str((state.get("config") or {}).get("base_url") or "").strip()
             if not enabled:
@@ -305,6 +324,15 @@ class ProviderRegistry:
                     if r.status >= 400:
                         raise RuntimeError(f"HTTP {r.status}")
                 detail = f"Local image server reachable at {base}"
+            elif item["kind"] == "local-llm":
+                base = str(st["config"].get("base_url") or "").rstrip("/")
+                model = str(st["config"].get("model") or "")
+                req = urllib.request.Request(base + "/models", headers={"User-Agent": "KhmerStudio/1.0"})
+                with urllib.request.urlopen(req, timeout=8, context=ssl.create_default_context()) as r:
+                    ids = [m.get("id") for m in json.loads(r.read().decode("utf-8")).get("data", [])]
+                if model and model not in ids:
+                    raise RuntimeError(f"Model '{model}' not found on {base}; available: {', '.join(ids[:8])}")
+                detail = f"Bionic reachable at {base} · model {model or '(server default)'}"
             elif item["kind"] == "wikimedia":
                 req = urllib.request.Request("https://commons.wikimedia.org/w/api.php?action=query&meta=siteinfo&format=json",
                                              headers={"User-Agent": "KhmerStudio/1.0"})
@@ -333,7 +361,8 @@ class ProviderRegistry:
 
     # ------------------------------------------------------------- real generation adapters
     def chat(self, provider_id: str, system: str, user: str, *,
-             max_tokens: int = 600, temperature: float = 0.4) -> str:
+             max_tokens: int = 600, temperature: float = 0.4,
+             on_token: Callable[[str, int], None] | None = None) -> str:
         """OpenAI-compatible chat completion.  Only called when a remote provider is the default."""
         item = _BY_ID.get(provider_id)
         if not item or item["category"] != "llm":
@@ -343,16 +372,28 @@ class ProviderRegistry:
             raise RuntimeError(f"Provider {provider_id} is not available: {st['note']}")
         base = str(st["config"].get("base_url") or "").rstrip("/")
         model = str(st["config"].get("model") or "gpt-4o-mini")
-        body = json.dumps({
+        payload = {
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": temperature, "max_tokens": max_tokens,
-        }).encode("utf-8")
-        req = urllib.request.Request(base + "/chat/completions", data=body, method="POST", headers={
-            "Content-Type": "application/json", "Authorization": f"Bearer {self.key_for(provider_id)}"})
-        with urllib.request.urlopen(req, timeout=120, context=ssl.create_default_context()) as r:
-            data = json.loads(r.read().decode("utf-8"))
-        return str(data["choices"][0]["message"]["content"])
+        }
+        if on_token is not None:
+            payload["stream"] = True
+        body = json.dumps(payload).encode("utf-8")
+        headers = {"Content-Type": "application/json"}
+        key = self.key_for(provider_id)
+        if key:  # a local server (Bionic / LM Studio) needs none
+            headers["Authorization"] = f"Bearer {key}"
+        req = urllib.request.Request(base + "/chat/completions", data=body, method="POST", headers=headers)
+        timeout = 300 if item["kind"] == "local-llm" else 120
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl.create_default_context()) as r:
+            if on_token is None:
+                data = json.loads(r.read().decode("utf-8"))
+                text = str(data["choices"][0]["message"].get("content") or "")
+            else:
+                text = _read_stream(r, on_token)
+        # reasoning models may put their thinking inline
+        return re.sub(r"(?s)<think>.*?</think>", "", text).strip()
 
     def generate_image(self, provider_id: str, prompt: str, out_path: Path,
                        size: str | None = None) -> dict[str, Any]:
@@ -412,3 +453,30 @@ class ProviderRegistry:
         out_path.write_bytes(raw)
         return {"provider": provider_id, "model": payload["model"], "size": payload["size"],
                 "path": str(out_path), "bytes": len(raw)}
+
+
+def _read_stream(resp: Any, on_token: Callable[[str, int], None]) -> str:
+    """Read an OpenAI-style server-sent-events stream. on_token(kind, count) is told after every piece:
+    kind 'think' while a reasoning model is thinking, 'write' while it writes the answer."""
+    parts: list[str] = []
+    counts = {"think": 0, "write": 0}
+    for raw in resp:
+        line = raw.decode("utf-8", "replace").strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            delta = (json.loads(data).get("choices") or [{}])[0].get("delta") or {}
+        except Exception:
+            continue
+        if delta.get("reasoning_content") or delta.get("reasoning"):
+            counts["think"] += 1
+            on_token("think", counts["think"])
+        piece = delta.get("content")
+        if piece:
+            parts.append(piece)
+            counts["write"] += 1
+            on_token("write", counts["write"])
+    return "".join(parts)

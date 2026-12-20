@@ -169,13 +169,8 @@ def _convert(segment: str, words: dict[str, str], letters: dict[str, str], fallb
     return _LATIN.sub(sub, segment)
 
 
-def read_foreign(text: str, hits: list[dict[str, str]] | None = None) -> str:
-    """Latin / international words -> the Khmer spelling the voice should read.
-
-    Text without any Khmer is left alone, so English dubbing is not turned into Khmer sounds.
-    """
-    if not text or not _LATIN.search(text) or not KH.search(text):
-        return text
+def _convert_protected(text: str, hits: list[dict[str, str]] | None) -> str:
+    """Convert every Latin word in `text`, leaving URLs / e-mails / files / units untouched."""
     words, letters, fallback = _foreign()
     out: list[str] = []
     last = 0
@@ -185,6 +180,31 @@ def read_foreign(text: str, hits: list[dict[str, str]] | None = None) -> str:
         last = m.end()
     out.append(_convert(text[last:], words, letters, fallback, hits))
     return "".join(out)
+
+
+def read_latin(text: str, hits: list[dict[str, str]] | None = None) -> str:
+    """Latin words of one segment -> the Khmer-sound spelling (no Khmer-presence guard).
+
+    Used by langmix's "auto" mode for single-word loanwords inside Khmer text.
+    """
+    if not text or not _LATIN.search(text):
+        return text
+    return _convert_protected(text, hits)
+
+
+def read_foreign(text: str, hits: list[dict[str, str]] | None = None) -> str:
+    """Latin / international words -> the Khmer spelling the voice should read.
+
+    Text without any Khmer is left alone, so English dubbing is not turned into Khmer sounds.
+    """
+    if not text or not _LATIN.search(text) or not KH.search(text):
+        return text
+    return _convert_protected(text, hits)
+
+
+def latin_word_count(text: str) -> int:
+    """How many Latin word tokens a segment has (langmix "auto" policy uses this)."""
+    return len(_LATIN.findall(text or ""))
 
 
 # ------------------------------------------------------------------ grammar / orthography
@@ -262,12 +282,17 @@ def fix_grammar(text: str, hits: list[dict[str, str]] | None = None) -> str:
 
 
 def prepare(text: str, hits: list[dict[str, str]] | None = None, *, grammar: bool = True,
-            foreign: bool = True) -> str:
-    """Full native-speech pass used by lexicon.apply(): grammar first, then international words."""
+            foreign: bool = True, lang_mode: str | None = None) -> str:
+    """Full native-speech pass used by lexicon.apply(): grammar first, then the language policy.
+
+    lang_mode: "auto" (default — single loanwords get Khmer sounds, multi-word Latin stays
+    native), "native" (Latin untouched) or "khmer" (traditional: all Latin -> Khmer sounds).
+    """
     if grammar:
         text = fix_grammar(text, hits)
     if foreign:
-        text = read_foreign(text, hits)
+        import langmix
+        text = langmix.read_by_lang(text, lang_mode or "auto", hits)
     return text
 
 

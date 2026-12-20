@@ -458,12 +458,13 @@ class StudioService:
             if words > 40:
                 try:
                     import dubfit as DF
-                    job.update(stage="script", progress=0.3)
-                    raw = DF.chat(
-                        "You write a narrated video script in English. Keep every real fact from the source. "
-                        "Reply with JSON only: {\"title\":..., \"scenes\":[{\"title\":...,\"text\":...,\"visual\":...}]}.",
-                        f"Source:\n{source[:12000]}\n\nMake about {max(3, int(seconds / 12))} scenes, "
-                        f"total about {int(seconds * 2.3)} words.", max_new_tokens=2400, temperature=0.3)
+                    job.update(stage="script", progress=0.1)
+                    with DF.progress_span(job, 0.1, 0.7, "🤖 Writing the script"):
+                        raw = DF.chat(
+                            "You write a narrated video script in English. Keep every real fact from the source. "
+                            "Reply with JSON only: {\"title\":..., \"scenes\":[{\"title\":...,\"text\":...,\"visual\":...}]}.",
+                            f"Source:\n{source[:12000]}\n\nMake about {max(3, int(seconds / 12))} scenes, "
+                            f"total about {int(seconds * 2.3)} words.", max_new_tokens=2400, temperature=0.3)
                     parsed = self._parse_script_json(raw)
                     if parsed.get("scenes"):
                         if lang == "km":
@@ -471,7 +472,8 @@ class StudioService:
                             import translate as TR
                             texts = [parsed.get("title", "")] + [s["title"] for s in parsed["scenes"]] + \
                                     [s["text"] for s in parsed["scenes"]]
-                            out = TR.translate(texts, "en", "km", mt, job)
+                            with DF.progress_span(job, 0.7, 0.97, "🌐 Translating to Khmer"):
+                                out = TR.translate(texts, "en", "km", mt, job)
                             pos = 0
                             parsed["title"] = out[pos]; pos += 1
                             for s in parsed["scenes"]:
@@ -637,7 +639,17 @@ class StudioService:
         self._website_project(sid)
         url = WEB.normalize_url(str(body.get("url") or ""))
 
+        user, password = str(body.get("user") or "").strip(), str(body.get("password") or "")
+        if user and not password:
+            raise ValueError("សូមបំពេញពាក្យសម្ងាត់ (password is required)")
+        if max(len(user), len(password)) > 500:
+            raise ValueError("User or password is too long")
+
         def work(job: dict[str, Any], cancelled: Callable[[], bool]) -> None:
+            if password:  # used once, kept only in this call: never in the job, the project or a file
+                WEB.sign_in(url, self._login_file(url), user=user, password=password, cancelled=cancelled,
+                            progress=lambda f, msg: job.update(stage=msg, progress=round(f, 3)))
+                return
             job.update(waiting_login=True, stage="🔐 សូម Login ក្នុងផ្ទាំង Browser ដែលបានបើក")
             WEB.login(url, self._login_file(url), confirmed=lambda: bool(job.get("login_confirmed")), cancelled=cancelled,
                       progress=lambda f, msg: job.update(stage=msg))
@@ -1133,11 +1145,20 @@ class StudioService:
         pid, pdir, _ = self.ctx["new_project"](name, w, h, int(settings.get("fps") or 30))
         # the document pipeline's plain-text format: blank line = scene, short first line = title
         doc = pdir / "cache" / "script.txt"
-        blocks = []
-        for sc in scenes:
+        # One AI Studio scene must become exactly one document scene: every per-scene list below (caption
+        # styles, pictures, visuals, focus) is matched by position. So blank lines inside a scene are
+        # collapsed (a blank line would start a new scene) and empty scenes are left out of all of them.
+        blocks, kept = [], []
+        for i, sc in enumerate(scenes):
             title = str(sc.get("title") or "").strip()
             text = str(sc.get("text") or "").strip()
-            blocks.append(f"{title}\n{text}" if title else text)
+            block = f"{title}\n{text}" if title else text
+            block = re.sub(r"\n\s*\n+", "\n", block.replace("\r\n", "\n").replace("\r", "\n")).strip()
+            if block:
+                blocks.append(block)
+                kept.append(i)
+        if not blocks:
+            raise ValueError("All scenes are empty")
         doc.write_text("\n\n".join(blocks), encoding="utf-8")
         frames = (d.get("storyboard") or {}).get("frames") or []
         usable = [(i, f) for i, f in enumerate(frames) if f.get("file") and (f.get("approved") or body.get("use_unapproved"))]
@@ -1147,6 +1168,11 @@ class StudioService:
             images = {i: by_id[sc["id"]] for i, sc in enumerate(scenes) if sc.get("id") in by_id}
         else:
             images = {int(f.get("num") or i + 1) - 1: str(f["file"]) for i, f in usable}
+        new_index = {old: new for new, old in enumerate(kept)}
+        images = {new_index[i]: f for i, f in images.items() if i in new_index}
+        scenes = [scenes[i] for i in kept]
+        scene_styles = [content.clean_caption_style(sc.get("style") or {}) for sc in scenes]
+        has_scene_styles = any(scene_styles)
         website = d.get("type") == "website"
         if website and images:  # a scene split in two has no own screenshot: keep showing the one before it
             last = images[min(images)]
@@ -1170,6 +1196,10 @@ class StudioService:
             "read_titles": not website,  # on a website the heading is shown, the narration already says it
             "name": name,
         }
+        if "caption" in settings:
+            opts["caption"] = content.clean_caption_style(settings.get("caption") or {})
+        if has_scene_styles:
+            opts["scene_styles"] = scene_styles
         if any(f.get("source") == "recording" for _, f in usable):
             places = {f.get("scene_id"): f for _, f in usable if f.get("rect")}
             opts["min_scene"] = float(settings.get("seconds_per_step") or 0)
@@ -1333,20 +1363,22 @@ class StudioService:
                 project["tracks"].append(track)
             project["clips"] = [c for c in project["clips"] if not (c.get("track") == track["id"] and c.get("type") == "text")]
             lay = DV.layout(W, H)
-            font = "Kantumruy Pro" if "Kantumruy Pro" in self.ctx["font_info"]() else "Khmer OS Battambang"
-            style = body.get("caption_style") or "outline"
+            fonts = self.ctx["font_info"]()
+            font = "Kantumruy Pro" if "Kantumruy Pro" in fonts else "Khmer OS Battambang"
+            settings = d.get("settings") or {}
+            cap_opts = {"cap_style": body.get("caption_style") or "outline",
+                        "cap_anim": body.get("cap_anim") or "karaoke", "cap_entrance": "none"}
+            if "caption" in settings:
+                cap_opts["caption"] = settings["caption"]
+            props = DV.caption_props(cap_opts, lay, font, fonts=fonts)
+            props.setdefault("shadow", True)
+            cap_y = props.pop("y", lay["cap_y"])
             max_chars = int(body.get("max_chars") or lay["cap_chars"])
             for row in segs:
                 for piece in DV.split_caption_units(str(row.get("text") or ""), float(row["start"]),
                                                     float(row["end"]), max_chars):
-                    props = {"font": font, "size": round(lay["cap_size"]), "color": "#ffffff",
-                             "bold": True, "capAnim": body.get("cap_anim") or "karaoke",
-                             "hlColor": "#ffd60a", "shadow": True,
-                             "outline": max(2, round(lay["cap_size"] / 14)), "outlineColor": "#000000"}
-                    if style == "box":
-                        props.update(box=True, boxColor="#000000", boxOpacity=0.6, boxPad=14, outline=0)
                     project["clips"].append(DV.text_clip(track["id"], piece["start"], max(0.2, piece["end"] - piece["start"]),
-                                                         piece["text"], W / 2, lay["cap_y"], **props))
+                                                         piece["text"], W / 2, cap_y, **props))
         self.ctx["write_project"](str(pid), project)
         d = self.project(sid)
         d["editor_pid"] = pid
@@ -1570,15 +1602,20 @@ class StudioService:
                 project["tracks"].append(track)
             project["clips"] = [c for c in project["clips"] if c.get("track") != track["id"] or c.get("type") != "text"]
             lay = DV.layout(W, H)
-            font = "Kantumruy Pro" if "Kantumruy Pro" in self.ctx["font_info"]() else "Khmer OS Battambang"
+            fonts = self.ctx["font_info"]()
+            font = "Kantumruy Pro" if "Kantumruy Pro" in fonts else "Khmer OS Battambang"
+            settings = d.get("settings") or {}
+            cap_opts = {"cap_anim": body.get("cap_anim") or "karaoke", "cap_entrance": "none"}
+            if "caption" in settings:
+                cap_opts["caption"] = settings["caption"]
+            props = DV.caption_props(cap_opts, lay, font, fonts=fonts)
+            cap_y = props.pop("y", lay["cap_y"])
             for row in segs:
                 for piece in DV.split_caption_units(str(row.get("text") or ""), float(row["start"]),
                                                     float(row["end"]), int(body.get("max_chars") or lay["cap_chars"])):
                     project["clips"].append(DV.text_clip(
                         track["id"], piece["start"], max(0.2, piece["end"] - piece["start"]), piece["text"],
-                        W / 2, lay["cap_y"], font=font, size=round(lay["cap_size"]), color="#ffffff",
-                        bold=True, outline=max(2, round(lay["cap_size"] / 14)), outlineColor="#000000",
-                        shadow=True, capAnim=body.get("cap_anim") or "karaoke", hlColor="#ffd60a"))
+                        W / 2, cap_y, **props))
         self.ctx["write_project"](pid, project)
         d = self.project(sid)
         d["status"] = "draft"

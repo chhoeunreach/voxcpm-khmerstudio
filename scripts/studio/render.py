@@ -416,6 +416,9 @@ def text_breaks(c: dict[str, Any], W: int, H: int, total: float) -> list[float]:
     return pts
 
 
+_JOINED = re.compile("[\u0600-\u06ff\u0900-\u0dff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u19e0-\u19ff]")
+
+
 def build_ass(project: dict[str, Any], font_ratio: dict[str, float]) -> str | None:
     width, height = int(project["width"]), int(project["height"])
     tracks = project.get("tracks", [])
@@ -434,10 +437,20 @@ def build_ass(project: dict[str, Any], font_ratio: dict[str, float]) -> str | No
         font = c.get("font") or "Kantumruy Pro"
         ratio = font_ratio.get(font, 1.0)
         size = float(c.get("size", 64))
+        spacing = float(c.get("letterSpacing", 0))
         box = bool(c.get("box"))
         pad = float(c.get("boxPad", 16))
         box_op = float(c.get("boxOpacity", 0.6))
         text = ass_escape(c.get("text", ""))
+        # libass \fsp spaces every glyph apart, which tears Khmer (and Thai, Lao, Myanmar, Indic, Arabic)
+        # clusters into dotted circles. For those scripts the spacing goes between words instead, as
+        # extra plain spaces (same font, so the background box keeps one height; one text run, so it
+        # stays one smooth block — a thin-space glyph from a fallback font pokes bumps into the box).
+        if spacing and _JOINED.search(c.get("text", "")):
+            if spacing > 0:
+                extra = " " * min(6, round(3 * spacing / max(1.0, size * 0.25)))
+                text = text.replace(" ", " " + extra) if extra else text
+            spacing = 0.0
         style = "Box" if box else "Plain"
         cap_mode = c.get("capAnim", "none")
         if cap_mode not in CAP_ANIMS[1:]:
@@ -460,6 +473,8 @@ def build_ass(project: dict[str, Any], font_ratio: dict[str, float]) -> str | No
             else:
                 tags.append(f"\\move({fnum(sa['x'])},{fnum(sa['y'])},{fnum(sb['x'])},{fnum(sb['y'])})")
             tags.append(f"\\fn{font}\\fs{fnum(size * sa['scale'] * ratio)}")
+            if spacing:
+                tags.append(f"\\fsp{fnum(spacing * sa['scale'])}")  # ASS spacing is in pixels
             tags.append("\\b1" if c.get("bold") else "\\b0")
             tags.append(f"\\c{ass_color(c.get('color', '#ffffff'))}")
 

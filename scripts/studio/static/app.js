@@ -728,11 +728,31 @@ function ttsParams() {
     preset: $('#ttsPreset').value, style: $('#ttsStyle').value, model: $('#ttsModel').value, device: $('#ttsDevice').value,
     cfg: +$('#ttsCfg').value, steps: +$('#ttsSteps').value, pause_ms: +$('#ttsPause').value, max_chars: +$('#ttsMax').value,
     ref_media: $('#ttsRef').value || null, ref_text: $('#ttsRefText').value, speak_numbers: $('#ttsNums').checked,
+    lang_mode: ($('#ttsLang') || {}).value || 'auto',
+    lang_split: !!$('#ttsLangSplit')?.checked,
     prosody: $('#ttsProsody')?.checked !== false, verify: +($('#ttsVerify')?.value || 0),
     voice: TV.selV[0] || null,
   };
 }
+// Only Khmer, English and Chinese are read automatically. Any other language (Thai, Vietnamese, Korean,
+// Japanese…) is asked first (once per page load). Yes -> "native" mode for that text; No -> skipped.
+const ASK_LANGS = [
+  ['ថៃ', /[\u0E00-\u0E7F]/], ['ឡាវ', /[\u0E80-\u0EFF]/], ['ភូមា', /[\u1000-\u109F]/],
+  ['វៀតណាម', /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i],
+  ['កូរ៉េ', /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/], ['ជប៉ុន', /[\u3040-\u30FF]/],
+  ['អារ៉ាប់', /[\u0600-\u06FF\u0750-\u077F]/], ['ហេប្រឺ', /[\u0590-\u05FF]/], ['ហិណ្ឌូ', /[\u0900-\u097F]/],
+  ['ក្រិក', /[\u0370-\u03FF]/], ['រុស្ស៊ី', /[\u0400-\u04FF]/],
+];
+let otherLangAnswer = null;
+function askOtherLang(text, params) {
+  if (params.lang_mode === 'native') return params;
+  const found = ASK_LANGS.filter(([, rx]) => rx.test(text || '')).map(([name]) => name);
+  if (!found.length) return params;
+  if (otherLangAnswer === null) otherLangAnswer = confirm(`អត្ថបទមានភាសា ${found.join(' · ')}។\nAI អានតែ ខ្មែរ អង់គ្លេស ចិន ដោយស្វ័យប្រវត្តិ។ អានភាសានេះដែរឬ?\n\nOK = អានតាមភាសាដើម · Cancel = រំលង (មិនអាន)`);
+  return otherLangAnswer ? { ...params, lang_mode: 'native' } : params;
+}
 async function requestTTS(text, params = ttsParams()) {
+  params = askOtherLang(text, params);
   await saveNow(); // the server reads the clone sample from the saved project (a fresh recording may not be saved yet)
   return api(`/api/projects/${S.pid}/tts`, { method: 'POST', body: { ...params, text } });
 }
@@ -1501,7 +1521,7 @@ function openDocVideo(mode = 'doc') {
       const iv = setInterval(async () => {
         let j;
         try { j = await api(`/api/jobs/${job}`); } catch { return; }
-        prog.textContent = `${labels[j.stage] || '⏳'} ${Math.round((performance.now() - t0) / 1000)}s`;
+        prog.textContent = progressLine(j, (performance.now() - t0) / 1000, labels[j.stage] || '⏳');
         if (j.status !== 'running') { clearInterval(iv); res(j); }
       }, 700);
     });
@@ -1658,7 +1678,8 @@ function autoCaption(c) {
     exportPoll = setInterval(async () => {
       let st;
       try { st = await api(`/api/jobs/${job}`); } catch { return; }
-      prog.textContent = `⏳ ${labels[st.stage] || ''} ${Math.round((performance.now() - t0) / 1000)}s`;
+      if (!st) return;
+      prog.textContent = progressLine(st, (performance.now() - t0) / 1000, labels[st.stage] ? `⏳ ${labels[st.stage]}` : '⏳');
       if (st.status === 'running') return;
       clearInterval(exportPoll); exportPoll = null;
       go.disabled = false;

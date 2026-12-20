@@ -62,7 +62,7 @@ function motionKf(name, dur, W, H, k = 1, seed = 1) {
 }
 
 /* ---------------------------------------------------------------- apply */
-const plPct = v => Math.round(Math.min(100, (+v || 0) * ((+v || 0) > 1 ? 1 : 100)));
+const plPct = v => jobPct({ progress: v > 1 ? v / 100 : v });
 async function plPackMedia(ref) {
   await saveNow();
   return api(`/api/projects/${S.pid}/pack-media`, { method: 'POST', body: { ref } });
@@ -415,11 +415,12 @@ function openPlugins(tab) {
     const tick = async () => {
       let st;
       try { st = await api(`/api/jobs/${job}`); } catch { return setTimeout(tick, 1500); }
+      if (!st) return setTimeout(tick, 1500);
       PL.jobs[id] = { job, ...st };
       const bar = q(`[data-plprog="${CSS.escape(id)}"]`);
       if (bar) {
         bar.querySelector('i').style.width = `${plPct(st.progress)}%`;
-        bar.querySelector('span').textContent = st.stage || st.status || '';
+        bar.querySelector('span').textContent = [`${plPct(st.progress)}%`, st.stage || st.status].filter(Boolean).join(' · ');
       }
       if (st.status === 'running' || st.status === 'queued') return setTimeout(tick, 1000);
       resolve(st);
@@ -440,7 +441,7 @@ function openPlugins(tab) {
         <div class="pl-cat-main"><b>${esc(x.name)}</b>${isBuiltin ? ' <span class="pl-badge">Builtin</span>' : ''}
           <div class="hint">${esc(x.desc || '')}</div>
           <div class="hint">⚖ ${esc(x.license || '')}${x.credit ? ` · ${esc(x.credit)}` : ''} · ${nItems} items${x.size_mb ? ` · ${(+x.size_mb).toFixed(1)} MB` : ''}</div>
-          ${busy ? `<div class="pl-prog" data-plprog="${esc(x.id)}"><i style="width:${plPct(job.progress)}%"></i><span>${esc(job.stage || '')}</span></div>` : ''}</div>
+          ${busy ? `<div class="pl-prog" data-plprog="${esc(x.id)}"><i style="width:${plPct(job.progress)}%"></i><span>${plPct(job.progress)}%${job.stage ? ` · ${esc(job.stage)}` : ''}</span></div>` : ''}</div>
         <div>${isBuiltin ? '<span class="hint">✓ មានស្រាប់</span>' : x.installed ? '<span class="hint">✓ បានដំឡើង</span>'
           : `<button class="primary" data-plinst="${esc(x.id)}" ${busy ? 'disabled' : ''}>⬇ ដំឡើង</button>`}</div></div>`;
     };

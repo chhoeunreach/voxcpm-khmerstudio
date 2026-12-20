@@ -53,7 +53,7 @@ function openReframe(onlyClip = null) {
         exportPoll = setInterval(() => { }, 1e6);
         const t0 = performance.now();
         const st = await pollJob(job, s => {
-          prog.textContent = `🔍 AI កំពុងរកមនុស្ស និងមុខ ${Math.min((s.done || 0) + 1, items.length)}/${items.length} · ${s.current || ''} · ${Math.round((performance.now() - t0) / 1000)}s (លើកដំបូងទាញយក Model ~0.5GB)`;
+          prog.textContent = progressLine(s, (performance.now() - t0) / 1000, `🔍 AI កំពុងរកមនុស្ស និងមុខ ${Math.min((s.done || 0) + 1, items.length)}/${items.length}${s.current ? ` · ${s.current}` : ''} (លើកដំបូងទាញយក Model ~0.5GB)`);
           bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
         });
         clearInterval(exportPoll); exportPoll = null;

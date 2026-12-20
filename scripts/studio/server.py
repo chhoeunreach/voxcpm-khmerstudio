@@ -22,7 +22,7 @@ import uuid
 import webbrowser
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import uvicorn
@@ -66,6 +66,14 @@ FONT_FILES = {
 }
 
 app = FastAPI(title="Khmer Video Studio")
+
+
+@app.middleware("http")
+async def _no_cache_static(request, call_next):
+    resp = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp
 JOBS: dict[str, dict[str, Any]] = {}
 _tts_lock = threading.Lock()
 _model_cache: dict[tuple, Any] = {}
@@ -1370,7 +1378,7 @@ def media_to_voices(pid: str, body: dict[str, Any]):
     return {"created": created, "skipped": skipped}
 
 TTS_KEYS = ("text", "preset", "style", "voice", "model", "device", "cfg", "steps", "pause_ms", "max_chars",
-            "ref_media", "ref_text", "speak_numbers", "prosody", "verify")
+            "ref_media", "ref_text", "speak_numbers", "prosody", "verify", "lang_mode", "lang_split")
 SPEAKER_RE = re.compile(r"^\s*([^:៖\n]{1,30}?)\s*[:៖]\s*(.+)$")
 
 
@@ -1412,7 +1420,9 @@ def _run_tts_batch(job_id: str, pid: str, pdir: Path, body: dict[str, Any], ref_
                 if job.get("cancel"):
                     break
                 vid = cast.get(who or "") or names.get((who or "").lower()) or voices[0]
-                job.update(stage="tts", done=i, current=f"{who or '—'}: {words[:30]}")
+                # each line gets its share of the bar; synthesize() fills it sentence by sentence
+                job.update(stage="tts", done=i, current=f"{who or '—'}: {words[:30]}",
+                           span=(i / len(lines), (i + 1) / len(lines)), progress=i / len(lines))
                 audio, sr, s = synthesize(words, {**base, "preset": presets[0], "voice": vid, "style": ""},
                                           None if vid else ref_wav, job)
                 for x in s:
@@ -1442,7 +1452,8 @@ def _run_tts_batch(job_id: str, pid: str, pdir: Path, body: dict[str, Any], ref_
                 if job.get("cancel"):
                     break
                 label = " · ".join(x for x in (vnames.get(vid or "", ""), plabels.get(pre, pre)) if x)
-                job.update(stage="tts", done=i, current=label)
+                job.update(stage="tts", done=i, current=label,  # each voice/style gets its share of the bar
+                           span=(i / len(combos), (i + 1) / len(combos)), progress=i / len(combos))
                 params = {**base, "preset": pre, "voice": vid}
                 if len(presets) > 1 or vid:
                     params["style"] = ""  # use each style's own description
@@ -1510,13 +1521,17 @@ def synthesize(text: str, body: dict[str, Any], ref_wav: str | None = None,
             ref_wav, ref_text = str(sample), None
         else:
             style = ", ".join(x for x in (voice.get("desc"), style) if x)
-    # pronunciation dictionary first (Pali words...), then digits as words; captions keep the written text
+    # pronunciation dictionary first (Pali words...), then the language policy, then digits as words;
+    # captions keep the written text. lang_mode: "auto" (smart) | "native" | "khmer" — see langmix.py
+    import langmix
     import lexicon
-    lex = lexicon.apply if body.get("lexicon", True) is not False else (lambda s: s)
+    lang_mode = str(body.get("lang_mode") or "auto").strip().lower()
+    lex = (lambda s: lexicon.apply(s, lang_mode=lang_mode)) if body.get("lexicon", True) is not False else (lambda s: s)
+    # lang_split: a sentence that mixes languages is generated piece by piece (langmix.voice_pieces)
+    lang_split = bool(body.get("lang_split"))
     spoken = lex
     if body.get("speak_numbers"):
-        from docvideo import speak_numbers
-        spoken = lambda s: speak_numbers(lex(s))  # noqa: E731
+        spoken = lambda s: langmix.numbers(lex(s), lang_mode)  # noqa: E731
 
     with _tts_lock:
         if job is not None:
@@ -1558,7 +1573,22 @@ def synthesize(text: str, body: dict[str, Any], ref_wav: str | None = None,
                 if ref_text:
                     kw["prompt_wav_path"] = ref_wav
                     kw["prompt_text"] = ref_text
-            if prosody:
+            pieces = langmix.voice_pieces(say) if lang_split else []
+            if len(pieces) > 1:
+                # each language read on its own (same voice) so English sounds English, Khmer sounds Khmer;
+                # Whisper-Khmer only judges the Khmer pieces
+                out_p: list[np.ndarray] = []
+                for p in pieces:
+                    kw_p = {**kw, "text": build_prompt_text(p["text"], None if (ref_wav and ref_text) else style)}
+                    if prosody:
+                        w = _best_take(model, kw_p, p["text"], sr, verify if p["lang"] == "km" else 0, job)
+                    else:
+                        w = trim_silence(np.asarray(model.generate(**kw_p), dtype=np.float32).squeeze(), sr)
+                    if out_p:
+                        out_p.append(np.zeros(int(sr * 0.06), dtype=np.float32))
+                    out_p.append(w)
+                wav = np.concatenate(out_p)
+            elif prosody:
                 wav = _best_take(model, kw, say, sr, verify, job)
             else:
                 wav = trim_silence(np.asarray(model.generate(**kw), dtype=np.float32).squeeze(), sr)
@@ -1653,11 +1683,28 @@ def khphon_analyze(body: dict[str, Any]):
 
 @app.post("/api/native/prepare")
 def native_prepare(body: dict[str, Any]):
-    """Grammar + international/loan words only (no user dictionary): what the voice reads natively."""
+    """Grammar + international/loan words only (no user dictionary): what the voice reads natively.
+
+    lang_mode: "auto" (default) | "native" | "khmer" — see scripts/langmix.py.
+    """
     import khmer_norm
     return {"spoken": khmer_norm.prepare(str(body.get("text") or ""),
                                           grammar=body.get("grammar", True) is not False,
-                                          foreign=body.get("foreign", True) is not False)}
+                                          foreign=body.get("foreign", True) is not False,
+                                          lang_mode=str(body.get("lang_mode") or "auto"))}
+
+
+@app.post("/api/lang-detect")
+def lang_detect(body: dict[str, Any]):
+    """Language profile of a text + what the voice would read in the requested mode."""
+    import langmix
+    text = str(body.get("text") or "")
+    out: dict[str, Any] = langmix.analyze(text)
+    out["modes"] = list(langmix.MODES)
+    mode = str(body.get("lang_mode") or "auto").strip().lower()
+    if mode in langmix.MODES:
+        out["prepared"] = langmix.read_by_lang(text, mode)
+    return out
 
 
 @app.get("/api/topics/ideas")
@@ -1669,19 +1716,23 @@ def topic_ideas():
 
 @app.post("/api/lexicon/preview")
 def lexicon_preview(body: dict[str, Any]):
-    """What the voice will read for this text (numbers included when asked)."""
+    """What the voice will read for this text (numbers included when asked).
+
+    lang_mode: "auto" (default) | "native" | "khmer" — see scripts/langmix.py.
+    """
+    import langmix
     import lexicon
+    lang_mode = str(body.get("lang_mode") or "auto").strip().lower()
     hits: list[dict[str, str]] = []
-    spoken = lexicon.apply(str(body.get("text") or ""), hits)
+    spoken = lexicon.apply(str(body.get("text") or ""), hits, lang_mode=lang_mode)
     if body.get("speak_numbers"):
-        from docvideo import speak_numbers
-        spoken = speak_numbers(spoken)
+        spoken = langmix.numbers(spoken, lang_mode)
     out: dict[str, Any] = {"spoken": spoken, "hits": hits}
     if body.get("prosody", True) is not False:
         # what each breath of the voice will be, with the pause after it
         import khprosody as KP
-        from docvideo import speak_numbers
-        say = (lambda t: speak_numbers(lexicon.apply(t))) if body.get("speak_numbers") else lexicon.apply
+        say = ((lambda t: langmix.numbers(lexicon.apply(t, lang_mode=lang_mode), lang_mode))
+               if body.get("speak_numbers") else (lambda t: lexicon.apply(t, lang_mode=lang_mode)))
         pause = int(body.get("pause_ms") or 250)
         out["units"] = [{"text": u["text"], "spoken": KP.speakable(u["text"], u["brk"], say), "brk": u["brk"],
                          "pause_ms": KP.pause_after(u["brk"], pause)} for u in KP.plan(str(body.get("text") or ""), 160)]
@@ -1738,7 +1789,8 @@ def tts(pid: str, body: dict[str, Any]):
     entry = analyze_media(pdir, dst, f"🎙 {label}")
     # remember how this voice was made, so the editor can change the text and regenerate it
     entry["tts"] = {k: body.get(k) for k in TTS_KEYS if body.get(k) not in (None, "")}
-    return {"media": entry, "segments": segs}
+    import langmix
+    return {"media": entry, "segments": segs, "langs": langmix.analyze(text)}
 
 
 # ------------------------------------------------------------------ speech-to-text
@@ -2270,15 +2322,16 @@ def khmer_check(body: dict[str, Any]):
     and what the voice will really read (grammar fixes, your dictionary, foreign words, numbers)."""
     import khdict
     import khunicode
+    import langmix
     import lexicon
-    from docvideo import speak_numbers
+    lang_mode = str(body.get("lang_mode") or "auto").strip().lower()
     out, totals = [], {"unicode": 0, "issues": 0, "changes": 0}
     for raw in [str(x or "") for x in (body.get("scenes") or [])][:200]:
         fixed = khunicode.normalize(raw)
         hits: list[dict[str, str]] = []
-        spoken = lexicon.apply(fixed, hits)
+        spoken = lexicon.apply(fixed, hits, lang_mode=lang_mode)
         if body.get("speak_numbers", True):
-            spoken = speak_numbers(spoken)
+            spoken = langmix.numbers(spoken, lang_mode)
         seen, changes = set(), []
         for h in hits:
             key = (h.get("written") or h.get("rule") or "", h.get("spoken", ""))
@@ -2611,10 +2664,51 @@ def run_docvideo(job_id: str, pid: str, doc: Path, opts: dict[str, Any], ref: Pa
             project["media"][ref_m["id"]] = ref_m
             tts_meta["ref_media"] = ref_m["id"]
 
+        def scene_lines() -> list[dict[str, str]]:
+            """AI Studio: who says what in this scene, [{voice, text}]; neighbours with one voice are read together."""
+            rows = opts.get("scene_lines") or []
+            n = int(job.get("scene") or 0) - 1
+            out: list[dict[str, str]] = []
+            for x in (rows[n] if 0 <= n < len(rows) else None) or []:
+                words, vid = str(x.get("text") or "").strip(), str(x.get("voice") or opts.get("voice") or "")
+                if not words:
+                    continue
+                if out and out[-1]["voice"] == vid:
+                    out[-1]["text"] += " " + words
+                else:
+                    out.append({"voice": vid, "text": words})
+            return out
+
+        def synth_lines(lines: list[dict[str, str]], max_chars: int) -> tuple[np.ndarray, int, list[dict[str, Any]]]:
+            parts, segs, cursor, sr = [], [], 0.0, 48000
+            pause = int(opts.get("line_pause_ms", 450))
+            span = job.get("span")  # the scene's slice of the bar, shared out between its lines
+            for i, ln in enumerate(lines):
+                if job.get("cancel"):
+                    raise docvideo.Cancelled()
+                if span:
+                    job["span"] = [span[0] + (span[1] - span[0]) * k / len(lines) for k in (i, i + 1)]
+                audio, sr, got = synthesize(ln["text"], {**tts_body, "voice": ln["voice"], "max_chars": max_chars},
+                                            None, job)
+                segs += [{**x, "start": round(x["start"] + cursor, 3), "end": round(x["end"] + cursor, 3)} for x in got]
+                parts.append(audio)
+                cursor += audio.shape[0] / sr
+                if i < len(lines) - 1:
+                    gap = np.zeros(int(sr * pause / 1000), dtype=np.float32)
+                    parts.append(gap)
+                    cursor += gap.shape[0] / sr
+            return np.concatenate(parts), sr, segs
+
         def synth(text: str, max_chars: int) -> tuple[Path, list[dict[str, Any]]]:
             job["take_scores"] = []
-            audio, sr, segs = synthesize(text, {**tts_body, "max_chars": max_chars},
-                                         ref_wav_path(ref) if ref else None, job)
+            lines = scene_lines()
+            if lines:
+                # "regenerate" in the editor reads a one-voice scene in the same voice again
+                tts_meta["voice"] = lines[0]["voice"] if len(lines) == 1 else str(opts.get("voice") or "")
+                audio, sr, segs = synth_lines(lines, max_chars)
+            else:
+                audio, sr, segs = synthesize(text, {**tts_body, "max_chars": max_chars},
+                                             ref_wav_path(ref) if ref else None, job)
             if job.get("cancel"):
                 raise docvideo.Cancelled()
             if job["take_scores"]:  # a scene is as clear as its least clear sentence
@@ -2728,6 +2822,97 @@ def start_docvideo(
     JOBS[job_id] = {"id": job_id, "status": "running", "progress": 0.0, "stage": "read", "project": pid}
     threading.Thread(target=run_docvideo, args=(job_id, pid, src, opts, ref_p, bgm_p), daemon=True).start()
     return {"job": job_id, "project": pid}
+
+
+# ------------------------------------------------------------------ 🪄 Create Full Project (wizard)
+def run_fullproject(job_id: str, pid: str, spec: dict[str, Any]) -> None:
+    """Wizard build: scenes + per-character voices -> one complete editable timeline project."""
+    import soundfile as sf
+
+    import fullproject
+    job = JOBS[job_id]
+    try:
+        pdir = project_dir(pid)
+        project = read_project(pid)
+        tts_body = {k: spec.get(k) for k in ("preset", "style", "voice", "model", "device", "cfg", "steps",
+                                             "pause_ms", "max_chars", "ref_text", "verify", "prosody",
+                                             "lang_mode", "speak_numbers", "gen_chars")
+                    if spec.get(k) not in (None, "")}
+        ref_wav = None
+        if spec.get("ref_media"):
+            m = read_project(pid)["media"].get(spec["ref_media"])
+            if m:
+                ref_wav = ref_wav_path(pdir / m["file"])
+
+        def synth(text: str, max_chars: int, voice: str | None = None) -> tuple[Path, list[dict[str, Any]]]:
+            b = dict(tts_body)
+            if voice:
+                b["voice"] = voice  # per-scene voice: each character reads with its own voice
+            audio, sr, segs = synthesize(text, b, ref_wav, job)
+            if job.get("cancel"):
+                raise fullproject.Cancelled()
+            dst = pdir / "media" / f"{new_id()[:6]}_voice.wav"
+            sf.write(str(dst), audio, sr)
+            return dst, segs
+
+        bgm = None
+        if spec.get("music") == "@auto":  # 🎵 library music for the script's mood
+            import audiolib as AL
+            lib = AL.pick_music(list(spec.get("moods") or []) or ["corporate", "calm"])
+            if lib and AL.path_of(lib).exists():
+                bgm = pdir / "media" / f"lib_{lib['id']}{AL.path_of(lib).suffix}"
+                try:
+                    os.link(AL.path_of(lib), bgm)
+                except OSError:
+                    shutil.copy2(AL.path_of(lib), bgm)
+        fullproject.build(pdir=pdir, project=project, spec=spec, synth=synth,
+                          analyze=lambda p, name: analyze_media(pdir, p, name), fonts=FONT_INFO, job=job,
+                          bgm_path=bgm)
+        write_project(pid, project)
+        job.update(status="done", progress=1.0, project=pid)
+    except fullproject.Cancelled:
+        shutil.rmtree(pdir, ignore_errors=True)
+        job.update(status="cancelled")
+    except Exception as exc:
+        traceback.print_exc()
+        shutil.rmtree(pdir, ignore_errors=True)
+        job.update(status="error", error=str(exc))
+    finally:
+        unload("llm", "mt")
+
+
+@app.post("/api/fullproject/build")
+def fullproject_build(body: dict[str, Any]):
+    """🪄 Create Full Project: the wizard sends its final spec -> a complete editable project.
+
+    body: {name, width, height, fps, scenes: [{title, text, voice?, visual?}],
+           stock?, stock_topic?, music?: "@auto", moods?, theme?, cap_anim?, cap_style?,
+           transition?, ken_burns?, gap?, captions?, + TTS keys (preset, voice, lang_mode, ...)}
+    Returns {job, project} — poll /api/jobs/{job}, then open the project in the editor.
+    """
+    import fullproject
+    spec = body if isinstance(body, dict) else {}
+    if not fullproject.normalize_scenes(spec.get("scenes") if spec.get("scenes") is not None else spec.get("text")):
+        raise HTTPException(400, "គ្មាន Scene — add a script first (paste, AI generate, or upload)")
+    pid, _, _ = new_project(str(spec.get("name") or "Full Project"), int(spec.get("width") or 1920),
+                            int(spec.get("height") or 1080), int(spec.get("fps") or 30))
+    job_id = new_id()
+    JOBS[job_id] = {"id": job_id, "status": "running", "progress": 0.0, "stage": "start", "project": pid}
+    threading.Thread(target=run_fullproject, args=(job_id, pid, spec), daemon=True).start()
+    return {"job": job_id, "project": pid}
+
+
+@app.post("/api/characters/detect")
+def characters_detect(body: dict[str, Any]):
+    """Wizard step 3: find speaking characters ("Name: dialogue" lines) in the script."""
+    from aistudio import content as AC
+    raw = body.get("scenes")
+    if not raw:
+        text = str(body.get("text") or "")
+        raw = [{"title": "", "text": text}] if text.strip() else []
+    scenes = [{"num": i, "title": str(s.get("title") or ""), "text": str(s.get("text") or "")}
+              for i, s in enumerate(raw or [])]
+    return {"characters": AC.detect_characters(scenes, body.get("known"))}
 
 
 # ------------------------------------------------------------------ text -> video (AI script)
@@ -3304,8 +3489,26 @@ def studio_project_create(body: dict[str, Any]):
         except Exception:
             pass
     project["config"] = cfg
-    SS.save(PROJECTS_DIR, project)
+    # the first save of a project already holds its work: keep it (same fields a later save may change)
+    _studio_apply_fields(project, body)
+    try:
+        SS.save(PROJECTS_DIR, project)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return project
+
+
+_STUDIO_FIELDS = ("name", "project_type", "status", "config", "script", "scenes", "characters",
+                  "voice_assignments", "storyboard", "media", "render_jobs")
+
+
+def _studio_apply_fields(project: dict[str, Any], body: dict[str, Any]) -> None:
+    for k in _STUDIO_FIELDS:
+        if k in body and body[k] is not None:
+            if k == "config" and isinstance(body[k], dict):
+                project[k] = {**(project.get(k) or {}), **body[k]}
+            else:
+                project[k] = body[k]
 
 
 @app.get("/api/studio/projects/{pid}")
@@ -3315,6 +3518,8 @@ def studio_project_get(pid: str):
         return SS.load(PROJECTS_DIR, pid)
     except FileNotFoundError:
         raise HTTPException(404, "AI Studio project not found")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.put("/api/studio/projects/{pid}")
@@ -3324,11 +3529,13 @@ def studio_project_put(pid: str, body: dict[str, Any]):
         project = SS.load(PROJECTS_DIR, pid)
     except FileNotFoundError:
         raise HTTPException(404, "AI Studio project not found")
-    # whitelist top-level fields
-    for k in ("name", "project_type", "status", "config", "script", "scenes", "characters", "voice_assignments", "storyboard", "media", "render_jobs"):
-        if k in body:
-            project[k] = body[k]
-    SS.save(PROJECTS_DIR, project)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    _studio_apply_fields(project, body)  # whitelist of top-level fields
+    try:
+        SS.save(PROJECTS_DIR, project)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     return project
 
 
@@ -3340,28 +3547,107 @@ def studio_project_delete(pid: str):
     return {"ok": True}
 
 
-@app.post("/api/studio/generate-script")
-def studio_generate_script(body: dict[str, Any]):
+_SCRIPT_JOBS: dict[str, dict[str, Any]] = {}
+
+
+def _studio_script_run(body: dict[str, Any], job: dict[str, Any] | None = None) -> dict[str, Any]:
     import scriptwriter as SW
     topic = str(body.get("topic") or body.get("title") or "").strip()
     source_text = str(body.get("source_text") or "")
     title = str(body.get("title") or "").strip()
-    lang = str(body.get("language") or body.get("lang") or "km")
+    lang = str(body.get("language") or body.get("lang") or "auto")
     tone = str(body.get("tone") or "educational")
     try:
         duration_sec = float(body.get("duration_sec") or body.get("seconds") or 60)
     except Exception:
         duration_sec = 60
     use_ai = bool(body.get("use_ai", True))
-    if not topic and not source_text:
+    if not topic and not source_text.strip():
         raise HTTPException(400, "topic or source_text is required")
+    if use_ai and not any(j.get("status") == "running" for j in list(JOBS.values())):
+        unload("tts", "asr")  # voices left on the GPU by the last video make the writing AI crawl
+    lang = SW.resolve_language(lang, source_text, topic, title)
     result = SW.generate_script(topic or title or source_text[:60], lang=lang, duration_sec=duration_sec,
-                                tone=tone, source_text=source_text, title=title, use_ai=use_ai)
+                                tone=tone, source_text=source_text, title=title, use_ai=use_ai, job=job)
+    if job is not None:
+        if job.get("cancel"):
+            raise RuntimeError("cancelled")
+        job.update(stage="characters", progress=max(0.92, float(job.get("progress") or 0)))
     scenes = result.get("scenes") or []
-    characters = SW.detect_characters(scenes, result)
+    characters = SW.merge_characters(SW.detect_characters(scenes, result), result.pop("ai_characters", None))
     assignments = SW.auto_assign_voices(characters, _voice_library(), language=lang)
     return {"script": result, "scenes": scenes, "characters": characters, "voice_assignments": assignments,
             "provider": (result.get("meta") or {}).get("provider", "deterministic")}
+
+
+@app.post("/api/studio/generate-script")
+def studio_generate_script(body: dict[str, Any]):
+    """background=true -> {job_id}; poll GET /api/studio/script-jobs/{id} (stage, progress, result)."""
+    if not body.get("background"):
+        return _studio_script_run(body)
+    if not str(body.get("topic") or body.get("title") or "").strip() and not str(body.get("source_text") or "").strip():
+        raise HTTPException(400, "topic or source_text is required")
+    mode = "source" if str(body.get("source_text") or "").strip() else "topic"
+    jid = _start_studio_job(lambda job: _studio_script_run(body, job), mode)
+    return {"job_id": jid, "mode": mode}
+
+
+def _start_studio_job(work: Callable[[dict[str, Any]], Any], mode: str = "") -> str:
+    """Run work(job) in a thread; the page polls GET /api/studio/script-jobs/{id} for progress and the result."""
+    for old in [k for k, j in _SCRIPT_JOBS.items() if time.time() - j["started"] > 3600]:
+        _SCRIPT_JOBS.pop(old, None)
+    jid = uuid.uuid4().hex[:10]
+    # every key exists from the start: the worker only changes values, so a poll copying the dict at the
+    # same moment never sees it change size
+    job: dict[str, Any] = {"id": jid, "status": "running", "stage": "start", "progress": 0.02, "mode": mode,
+                           "detail": "", "started": time.time(), "cancel": False, "result": None, "error": "",
+                           "mt_done": 0}
+    _SCRIPT_JOBS[jid] = job
+
+    def run() -> None:
+        try:
+            res = work(job)
+            if job.get("cancel"):
+                job.update(status="cancelled")
+            else:
+                job.update(status="done", progress=1.0, stage="done", result=res)
+        except Exception as e:  # noqa: BLE001 - reported to the page
+            msg = getattr(e, "detail", None) or str(e) or e.__class__.__name__
+            job.update(status="cancelled" if job.get("cancel") or msg == "cancelled" else "error", error=str(msg))
+
+    threading.Thread(target=run, daemon=True).start()
+    return jid
+
+
+@app.get("/api/studio/script-jobs/{jid}")
+def studio_script_job(jid: str):
+    job = _SCRIPT_JOBS.get(jid)
+    if not job:
+        raise HTTPException(404, "job not found")
+    return {k: v for k, v in job.items() if k != "cancel"} | {"elapsed": round(time.time() - job["started"], 1)}
+
+
+@app.post("/api/studio/script-jobs/{jid}/cancel")
+def studio_script_job_cancel(jid: str):
+    job = _SCRIPT_JOBS.get(jid)
+    if job and job["status"] == "running":
+        job["cancel"] = True
+        job["stage"] = "cancelling"
+    return {"ok": True}
+
+
+@app.post("/api/studio/suggest-setup")
+def studio_suggest_setup(body: dict[str, Any]):
+    """Suggest project name / type / title / topic / language from the source text (ai=true asks the AI)."""
+    import scriptwriter as SW
+    text = str(body.get("source_text") or "")
+    if not text.strip():
+        raise HTTPException(400, "source_text is required")
+    if not body.get("ai"):
+        return SW.suggest_setup(text)
+    if body.get("background"):  # the page shows real progress while the AI reads
+        return {"job_id": _start_studio_job(lambda job: SW.suggest_setup_ai(text, job), "suggest")}
+    return SW.suggest_setup_ai(text)
 
 
 @app.post("/api/studio/detect-characters")

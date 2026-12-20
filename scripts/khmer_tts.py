@@ -7,10 +7,9 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
-import soundfile as sf
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 PRESETS_PATH = SKILL_DIR / "resources" / "voice_presets.json"
@@ -30,7 +29,8 @@ def split_khmer_sentences(text: str, max_chars: int = 180) -> list[str]:
     if not cleaned:
         return []
 
-    raw_parts = re.split(r"(?:\.{3,}|(?<=[។៕?!;\n]))\s*", cleaned)
+    # Latin sentence boundary too: ". " before a capital / opening quote (English text)
+    raw_parts = re.split(r"(?:\.{3,}|(?<=[។៕?!;\n])|(?<=\.)\s+(?=[A-Z\u00C0-\u017F\u1780-\u17FF\u0E00-\u0E7F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0400-\u04FF\u0600-\u06FF\u0590-\u05FF\u201C\u2018\"'(]))\s*", cleaned)
     chunks: list[str] = []
     buffer = ""
 
@@ -150,6 +150,28 @@ def load_voxcpm_model(
         raise
 
 
+def synth_unit_pieces(
+    generate: Callable[[str], Any],
+    spoken: str,
+    sample_rate: int,
+    trim: bool,
+    gap_ms: int,
+) -> np.ndarray:
+    """Render prepared speech with a callback that accepts one piece's unstyled text."""
+    from langmix import voice_pieces
+
+    segments: list[np.ndarray] = []
+    gap = np.zeros(max(0, int(sample_rate * gap_ms / 1000.0)), dtype=np.float32)
+    for piece in voice_pieces(spoken):
+        wav = np.atleast_1d(np.asarray(generate(piece["text"]), dtype=np.float32).squeeze())
+        if trim:
+            wav = trim_silence(wav, sample_rate, pad_ms=0)
+        if segments and gap.size:
+            segments.append(gap)
+        segments.append(wav)
+    return np.concatenate(segments) if segments else np.zeros(0, dtype=np.float32)
+
+
 def synthesize_text(
     model: Any,
     text: str,
@@ -163,13 +185,20 @@ def synthesize_text(
     sentence_pause_ms: int = 180,
     do_trim: bool = True,
     prosody: bool = True,
+    lang_split: bool = False,
+    lang_gap_ms: int = 60,
+    lang_mode: str | None = None,
 ) -> tuple[np.ndarray, int]:
     """Synthesize arbitrarily long Khmer text into a single 48 kHz NumPy waveform.
 
     prosody=True: khprosody plans whole sentences (cut only at phrase breaks), pauses by punctuation and
     reads ៗ, ។ល។, dates and money the Khmer way; False keeps the old max_chars chunks.
+    lang_split=True: render each language piece separately, with lang_gap_ms of silence between pieces.
     """
-    from lexicon import apply as speak_as  # pronunciation dictionary (resources/pronunciation.json)
+    from lexicon import apply as _lex_apply  # pronunciation dictionary (resources/pronunciation.json)
+
+    def speak_as(text: str) -> str:
+        return _lex_apply(text) if lang_mode is None else _lex_apply(text, lang_mode=lang_mode)
 
     sample_rate = getattr(getattr(model, "tts_model", None), "sample_rate", 48000)
     if prosody:
@@ -183,9 +212,7 @@ def synthesize_text(
     segments: list[np.ndarray] = []
     for idx, unit in enumerate(units):
         said = KP.speakable(unit["text"], unit["brk"], speak_as) if prosody else speak_as(unit["text"])
-        rendered_text = build_prompt_text(said, style)
         gen_kwargs: dict[str, Any] = {
-            "text": rendered_text,
             "cfg_value": cfg_value,
             "inference_timesteps": inference_timesteps,
         }
@@ -195,9 +222,17 @@ def synthesize_text(
             gen_kwargs["prompt_wav_path"] = prompt_wav
             gen_kwargs["prompt_text"] = prompt_text
 
-        wav = np.asarray(model.generate(**gen_kwargs), dtype=np.float32).squeeze()
-        if do_trim:
-            wav = trim_silence(wav, sample_rate)
+        if lang_split:
+            wav = synth_unit_pieces(
+                lambda piece: model.generate(text=build_prompt_text(piece, style), **gen_kwargs),
+                said, sample_rate, do_trim, lang_gap_ms,
+            )
+        else:
+            wav = np.asarray(
+                model.generate(text=build_prompt_text(said, style), **gen_kwargs), dtype=np.float32,
+            ).squeeze()
+            if do_trim:
+                wav = trim_silence(wav, sample_rate)
         segments.append(wav)
         if idx < len(units) - 1:
             gap = KP.pause_after(unit["brk"], sentence_pause_ms) if prosody else sentence_pause_ms
@@ -228,6 +263,8 @@ def resolve_style_params(
 
 def run_batch(args: argparse.Namespace, presets: dict[str, dict[str, Any]]) -> None:
     """Synthesize a batch JSON list of items in one model load."""
+    import soundfile as sf
+
     items = json.loads(Path(args.batch_json).read_text(encoding="utf-8"))
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -276,6 +313,8 @@ def run_batch(args: argparse.Namespace, presets: dict[str, dict[str, Any]]) -> N
                 max_chars=args.max_chars,
                 sentence_pause_ms=args.sentence_pause_ms,
                 do_trim=not args.no_trim,
+                lang_split=getattr(args, "lang_split", False),
+                lang_mode=item.get("lang_mode") or getattr(args, "lang_mode", None),
             )
             sf.write(str(wav_path), wav, sr)
             duration_sec = round(float(wav.shape[0]) / float(sr), 3)
@@ -342,6 +381,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-chars", type=int, default=180)
     parser.add_argument("--sentence-pause-ms", type=int, default=180)
     parser.add_argument("--no-trim", action="store_true")
+    parser.add_argument("--lang-split", action="store_true", help="Generate language pieces separately")
+    parser.add_argument("--lang-mode", choices=["auto", "native", "khmer"], default=None,
+                        help="Language reading policy for mixed-language text (auto|native|khmer)")
     return parser.parse_args()
 
 
@@ -379,8 +421,12 @@ def main() -> None:
         max_chars=args.max_chars,
         sentence_pause_ms=args.sentence_pause_ms,
         do_trim=not args.no_trim,
+        lang_split=args.lang_split,
+        lang_mode=args.lang_mode,
     )
     out_path = Path(args.output)
+    import soundfile as sf
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out_path), wav, sr)
     print(f"Saved {out_path} ({wav.shape[0] / sr:.2f}s @ {sr} Hz)")

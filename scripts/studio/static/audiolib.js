@@ -236,7 +236,7 @@ async function alDownload(box, body) {
   try { job = (await api('/api/audiolib/download', { method: 'POST', body })).job; } catch (e) { pb.classList.add('hidden'); return toast(e.message, true); }
   const t0 = performance.now();
   const st = await pollJob(job, s => {
-    prog.textContent = `⬇ ${s.stage === 'list' ? 'កំពុងរៀបចំបញ្ជី...' : `${(s.done || 0) + 1}/${s.total || '?'} · ${s.current || ''}`} · ${Math.round((performance.now() - t0) / 1000)}s (AI ស្ដាប់ និងដាក់ Tag អារម្មណ៍)`;
+    prog.textContent = progressLine(s, (performance.now() - t0) / 1000, `⬇ ${s.stage === 'list' ? 'កំពុងរៀបចំបញ្ជី...' : `${(s.done || 0) + 1}/${s.total || '?'}${s.current ? ` · ${s.current}` : ''}`} (AI ស្ដាប់ និងដាក់ Tag អារម្មណ៍)`);
     bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
   });
   await alLoad();
@@ -254,9 +254,28 @@ async function alUpload(box, files) {
   fd.append('kind', kind);
   const pb = box.querySelector('#alProgBox');
   pb.classList.remove('hidden');
-  box.querySelector('#alProg').textContent = '⬆ កំពុងបន្ថែម និងស្ដាប់ដាក់ Tag...';
+  const prog = box.querySelector('#alProg'), bar = box.querySelector('#alBar');
+  const label = '⬆ កំពុងបន្ថែម និងស្ដាប់ដាក់ Tag...';
+  prog.textContent = label;
+  bar.style.width = '0%';
   try {
-    const r = await (await fetch('/api/audiolib/upload', { method: 'POST', body: fd })).json();
+    const started = performance.now();
+    const r = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/audiolib/upload');
+      xhr.upload.onprogress = e => {
+        if (!e.lengthComputable || !e.total) return;
+        const upload = { progress: e.loaded / e.total };
+        prog.textContent = progressLine(upload, (performance.now() - started) / 1000, `${label} · Upload`);
+        bar.style.width = `${jobPct(upload)}%`;
+      };
+      xhr.upload.onload = () => { prog.textContent = label; bar.style.width = '0%'; };
+      xhr.responseType = 'json';
+      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 && xhr.response
+        ? resolve(xhr.response) : reject(new Error(xhr.response?.detail || `HTTP ${xhr.status}`));
+      xhr.onerror = () => reject(new Error('Upload failed'));
+      xhr.send(fd);
+    });
     if (r.errors?.length) toast(r.errors.join(' · '), true, 8000);
     else toast(`✅ បានបន្ថែម ${r.items.length} ឯកសារ`);
   } catch (e) { toast(e.message, true); }

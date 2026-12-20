@@ -32,6 +32,7 @@ async function pollJob(id, onTick) {
     await new Promise(r => setTimeout(r, 700));
     let st;
     try { st = await api(`/api/jobs/${id}`); } catch { continue; }
+    if (!st) continue;
     onTick?.(st);
     if (st.status !== 'running') return st;
   }
@@ -126,10 +127,9 @@ function trRenderSetup(box) {
       speakers: '👥 កំពុងបែងចែកអ្នកនិយាយ...', emotion: '🎭 កំពុងស្ដាប់អារម្មណ៍សំឡេងដើម...', voices: '🎤 កំពុងរក្សាទុកសំឡេងដើមរបស់តួនីមួយៗ...',
     };
     const st = await pollJob(job, s => {
-      const secs = Math.round((performance.now() - t0) / 1000);
       const extra = s.stage === 'translate' ? ` → ${langLabel(s.current || '')} (${s.mt_done || 0}/${s.mt_total || '?'})` : '';
       const who = s.speakers?.length ? ` · 👥 ${s.speakers.length} នាក់` : '';
-      prog.textContent = `${labels[s.stage] || '⏳'}${s.detected ? ` · ភាសា: ${langLabel(s.detected)}` : ''}${who}${extra} · ${secs}s`;
+      prog.textContent = progressLine(s, (performance.now() - t0) / 1000, `${labels[s.stage] || '⏳'}${s.detected ? ` · ភាសា: ${langLabel(s.detected)}` : ''}${who}${extra}`);
       bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
     });
     clearInterval(exportPoll); exportPoll = null;
@@ -374,7 +374,7 @@ async function trApply(box) {
       const job = (await api(`/api/projects/${S.pid}/dub`, { method: 'POST', body: { rows, params } })).job;
       const t0 = performance.now();
       const st = await pollJob(job, s => {
-        prog.textContent = `🎙 កំពុងបង្កើតសំឡេង ${s.done || 0}/${rows.length} · ${Math.round((performance.now() - t0) / 1000)}s · ${s.current || ''}`;
+        prog.textContent = progressLine(s, (performance.now() - t0) / 1000, `🎙 កំពុងបង្កើតសំឡេង ${s.done || 0}/${rows.length}${s.current ? ` · ${s.current}` : ''}`);
         bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
       });
       if (st.status === 'error') throw new Error(st.error);
@@ -385,9 +385,10 @@ async function trApply(box) {
         if (d.fit?.includes('faster')) faster++;
       }
       if (orig === 'separate') {
+        const separateStarted = performance.now();
         const sj = (await api(`/api/projects/${S.pid}/separate`, { method: 'POST', body: { media: m.id } })).job;
         const s2 = await pollJob(sj, s => {
-          prog.textContent = '🎵 កំពុងបំបែកសំឡេងនិយាយចេញពីភ្លេង (AI · លើកដំបូងទាញយក Model ~300MB)...';
+          prog.textContent = progressLine(s, (performance.now() - separateStarted) / 1000, '🎵 កំពុងបំបែកសំឡេងនិយាយចេញពីភ្លេង (AI · លើកដំបូងទាញយក Model ~300MB)...');
           bar.style.width = `${Math.round((s.progress || 0) * 100)}%`;
         });
         if (s2.status !== 'done') throw new Error(s2.error || 'Separation failed');

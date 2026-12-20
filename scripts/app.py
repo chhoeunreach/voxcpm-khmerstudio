@@ -66,6 +66,18 @@ def get_model(model_id: str, device: str, optimize: bool):
 def timestamp() -> str:
     return datetime.now().strftime("%Y%m%d_%H%M%S")
 
+CONFIG_PATH = PROJECT_DIR / "llm_config.json"
+def load_llm_config():
+    if CONFIG_PATH.exists():
+        try:
+            return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    return {}
+
+def save_llm_config(cfg):
+    CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
 
 def preset_info(name: str) -> tuple[str, float, int]:
     p = PRESETS.get(name, {})
@@ -88,6 +100,104 @@ def load_sample(name: str):
     if not sample:
         raise gr.Error("ស្ទីលនេះមិនមានអត្ថបទគំរូទេ (No sample text for this style).")
     return sample, None
+
+
+import requests
+
+AI_STORYBOARD_PATH = OUTPUT_DIR / "ai_storyboard.json"
+
+def get_llm_base_url() -> str:
+    """Read LM Studio server URL from llm_config.json, default port 1235."""
+    cfg = load_llm_config()
+    return cfg.get("server_url", "http://127.0.0.1:1235")
+
+def fetch_llm_models() -> list:
+    """Ask the local LM Studio server which models are loaded/available."""
+    try:
+        r = requests.get(f"{get_llm_base_url()}/v1/models", timeout=5)
+        r.raise_for_status()
+        ids = [m["id"] for m in r.json().get("data", [])]
+        return ids or ["deepseek-coder-v2-lite"]
+    except Exception:
+        return ["deepseek-coder-v2-lite"]
+
+def generate_storyboard_with_llm(model_name: str, prompt: str, progress=gr.Progress()):
+    """Ask the local LM Studio model for a storyboard JSON and save it to outputs/ai_storyboard.json."""
+    progress(0.2, desc="កំពុងសួរ AI model...")
+    try:
+        resp = requests.post(
+            f"{get_llm_base_url()}/v1/chat/completions",
+            headers={"Content-Type": "application/json"},
+            json={
+                "model": model_name,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0.7
+            },
+            timeout=120
+        )
+        resp.raise_for_status()
+        content = resp.json()["choices"][0]["message"]["content"]
+        content = content.strip().strip("```json").strip("```")
+        storyboard = json.loads(content)
+    except Exception as e:
+        raise gr.Error(f"បរាជ័យ LLM: {e} — ត្រូវប្រាកដថា LM Studio server កំពុងរត់ (លក់កំណត់នៅ llm_config.json)")
+
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    AI_STORYBOARD_PATH.write_text(
+        json.dumps(storyboard, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    progress(1.0, desc="រួចរាល់!")
+    return json.dumps(storyboard, ensure_ascii=False, indent=2), f"✅ Storyboard រក្សាទុក: {AI_STORYBOARD_PATH}"
+
+
+def render_from_ai_storyboard(model_id, device, optimize, resolution_label, burn_subs, bgm_file, bgm_volume, progress=gr.Progress()):
+    """Render a video from outputs/ai_storyboard.json using the VoxCPM2 pipeline."""
+    if not AI_STORYBOARD_PATH.exists():
+        raise gr.Error("មិនទាន់មាន storyboard ទេ — ចុច 'បង្កើតស្គ្រីប' ជាមុនសិន។")
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise gr.Error("រកមិនឃើញ FFmpeg។ សូមរត់: winget install Gyan.FFmpeg")
+
+    storyboard = json.loads(AI_STORYBOARD_PATH.read_text(encoding="utf-8"))
+    resolution = RESOLUTIONS.get(resolution_label, storyboard.get("resolution", "1920x1080"))
+    storyboard["resolution"] = resolution
+    storyboard["burn_subtitles"] = bool(burn_subs)
+    if bgm_file:
+        storyboard["bgm_path"] = str(bgm_file)
+        storyboard["bgm_volume"] = float(bgm_volume)
+
+    job_dir = OUTPUT_DIR / f"ai_video_{timestamp()}"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    sb_path = job_dir / "storyboard.json"
+    sb_path.write_text(json.dumps(storyboard, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    progress(0.1, desc="កំពុងផលិតវីដេអូ...")
+    try:
+        assemble_video(
+            argparse.Namespace(
+                storyboard=str(sb_path),
+                output_dir=str(job_dir),
+                model=None,
+                lora_path=None,
+                device=device,
+                no_optimize=not optimize,
+                burn_subtitles=bool(burn_subs),
+                skip_tts=False,
+                dry_run=False,
+            )
+        )
+    except Exception as exc:
+        traceback.print_exc()
+        raise gr.Error(f"បរាជ័យ Render: {exc}") from exc
+
+    final = job_dir / "final_video.mp4"
+    srt = job_dir / "subtitles.srt"
+    info = f"✅ វីដេអូរួចរាល់!\n📁 {final}"
+    if not final.exists():
+        info = f"⚠️ មិនឃើញ final_video.mp4 — ពិនិត្យ {job_dir}"
+    files = [str(final)] if final.exists() else []
+    if srt.exists():
+        files.append(str(srt))
+    return str(final) if final.exists() else None, files, info
 
 
 # ---------------------------------------------------------------- TTS tab
@@ -383,7 +493,55 @@ def build_ui() -> gr.Blocks:
                     concurrency_limit=1, concurrency_id="model",
                 )
 
-            # ---------------- Tab 3: Help
+            # ---------------- Tab 3: AI Studio
+            with gr.Tab("🧠 AI Studio (Script · Scenes · Characters · Voices)"):
+                gr.Markdown("**បង្កើតស្គ្រីបដោយ AI → កែសម្រួល → Render វីដេអូ**")
+                cfg = load_llm_config()
+                default_model = cfg.get("model", "deepseek-coder-v2-lite")
+                llm_model = gr.Dropdown(
+                    choices=fetch_llm_models(),
+                    value=default_model,
+                    label="AI Model",
+                    info="រាយការណ៍ពី LM Studio server — បើមើលមិនឃើញ model, កែ server_url ក្នុង llm_config.json"
+                )
+                server_url = gr.Textbox(
+                    value=get_llm_base_url(),
+                    label="LM Studio Server URL",
+                    info="ឧ. http://127.0.0.1:1235"
+                )
+                refresh_models_btn = gr.Button("🔄 Refresh Models", size="sm")
+                prompt = gr.Textbox(
+                    label="Prompt សម្រាប់ស្គ្រីប",
+                    value="បង្កើតស្គ្រីបវីដេអូខ្លី 30 វិនាទី អំពីគ្រូ និងសិស្ស funny សរសេរជាភាសាខ្មែរ",
+                    lines=4
+                )
+                gen_script_btn = gr.Button("📝 បង្កើតស្គ្រីប", variant="primary")
+                render_btn = gr.Button("🎬 Render វីដេអូពី Storyboard", variant="secondary")
+                script_out = gr.Code(label="Story JSON", language="json")
+                ai_info = gr.Textbox(label="ស្ថានភាព", lines=2, interactive=False)
+                ai_video_out = gr.Video(label="វីដេអូ", interactive=False)
+                ai_files_out = gr.File(label="⬇️ ទាញយក MP4 + SRT", file_count="multiple")
+                gr.Markdown("**របៀប:** ជ្រើស AI Model → ចុច 📝 បង្កើតស្គ្រីប → ចុច 🎬 Render វីដេអូពី Storyboard។ Storyboard រក្សាទុកនៅ `outputs/ai_storyboard.json`")
+
+                gen_script_btn.click(
+                    generate_storyboard_with_llm, [llm_model, prompt], [script_out, ai_info],
+                )
+                def _save_model(m):
+                    cfg = load_llm_config(); cfg["model"] = m; save_llm_config(cfg)
+                llm_model.change(_save_model, llm_model, None)
+                def _save_url(u):
+                    cfg = load_llm_config(); cfg["server_url"] = u.rstrip("/"); save_llm_config(cfg)
+                    return gr.update(choices=fetch_llm_models())
+                server_url.change(_save_url, server_url, llm_model)
+                refresh_models_btn.click(lambda: gr.update(choices=fetch_llm_models()), None, llm_model)
+                render_btn.click(
+                    render_from_ai_storyboard,
+                    [model_id, device, optimize, resolution, burn_subs, bgm_file, bgm_volume],
+                    [ai_video_out, ai_files_out, ai_info],
+                    concurrency_limit=1, concurrency_id="model",
+                )
+
+            # ---------------- Tab 4: Help
             with gr.Tab("❓ ជំនួយ"):
                 gr.Markdown(
                     f"""

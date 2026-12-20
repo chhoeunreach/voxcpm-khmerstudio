@@ -105,11 +105,15 @@ def _compiled():
 
 
 def apply(text: str, hits: list[dict[str, str]] | None = None, *,
-          grammar: bool = True, foreign: bool = True) -> str:
+          grammar: bool = True, foreign: bool = True, lang_mode: str | None = None) -> str:
     """Written Khmer -> the spelling the voice should read. `hits` (optional) collects what was changed.
 
     Order: Khmer grammar/orthography cleanup -> your pronunciation entries -> your regex rules ->
-    international/loan words read with Khmer sounds (khmer_norm.py). Captions keep the written text.
+    the language policy for Latin words (langmix.py). Captions keep the written text.
+
+    lang_mode: "auto" (default — single loanwords get Khmer sounds, multi-word Latin phrases
+    stay native so the model reads them in their own language), "native" (every language keeps
+    its script) or "khmer" (traditional: all Latin words -> Khmer sounds).
     """
     if not text:
         return text
@@ -138,5 +142,6 @@ def apply(text: str, hits: list[dict[str, str]] | None = None, *,
             hits.append({"rule": pat.pattern, "spoken": rep})
         out = new
     if foreign:
-        out = khmer_norm.read_foreign(out, hits)
+        import langmix
+        out = langmix.read_by_lang(out, lang_mode or "auto", hits)
     return out

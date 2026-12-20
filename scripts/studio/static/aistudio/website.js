@@ -9,6 +9,7 @@ const webState = {
   analyzingSid: null,
   scanningSid: null,
   loginJob: null,
+  secret: { key: '', value: '' }, // typed password: in memory only, until it is sent
   loginCheckTimer: null,
   lastRenderSid: null,
   lastRenderMode: null,
@@ -73,6 +74,9 @@ function webInjectCss() {
     .web-login-box { border: 1px solid #2b4d86; background: #152035; border-radius: 9px; padding: 12px 14px; margin-top: 10px; }
     .web-login-confirm { background: #1f7a4c !important; border-color: var(--ok) !important; color: #fff !important; font-weight: 700; padding: 9px 18px !important; font-size: 14px !important; }
     .web-login-confirm:hover { filter: brightness(1.1); }
+    .web-login-fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-top: 8px; }
+    .web-login-fields .row input { flex: 1; min-width: 0; }
+    @media (max-width: 760px) { .web-login-fields { grid-template-columns: 1fr; } }
     .web-badge-ok { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 20px; background: #14251e; border: 1px solid #245c43; color: var(--ok); font-size: 12px; font-weight: 600; }
     .web-tree { max-height: 320px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #121215; padding: 6px 8px; margin-top: 8px; }
     .web-tree-group { margin-bottom: 8px; }
@@ -223,6 +227,7 @@ function webEnsureSysDraft(draft) {
       selectedInit: false,
       treeScrollTop: 0,
       chosenScrollTop: 0,
+      loginUser: '',
       loginCheckUrl: '',
       loginSaved: false,
       loginChecking: false,
@@ -566,6 +571,66 @@ function webLoginStatusHtml(sid, sysDraft, urlVal, disabled) {
   return '';
 }
 
+/* User + password of the system (both the "my system" and the "record" tab). */
+function webLoginFieldsHtml(draftKey, sysDraft, disabled) {
+  const dis = disabled ? 'disabled' : '';
+  const pass = webState.secret.key === draftKey ? webState.secret.value : '';
+  return `
+    <div class="web-login-fields">
+      <div><label for="webLoginUser">👤 ឈ្មោះអ្នកប្រើ / អ៊ីមែល / លេខទូរស័ព្ទ (User)</label>
+        <input type="text" id="webLoginUser" maxlength="200" value="${esc(sysDraft.loginUser || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore ${dis}></div>
+      <div><label for="webLoginPass">🔑 ពាក្យសម្ងាត់ (Password)</label>
+        <div class="row nowrap">
+          <input type="password" id="webLoginPass" maxlength="200" value="${esc(pass)}" autocomplete="new-password" data-lpignore="true" data-1p-ignore ${dis}>
+          <button type="button" class="small" id="webBtnPassShow" title="បង្ហាញ / លាក់ (Show / hide)" aria-label="Show password" ${dis}>👁</button>
+        </div></div>
+      <button type="button" class="primary" id="webBtnSignIn" ${dis}>🔐 Login</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <span class="hint">System មាន Captcha ឬលេខកូដបញ្ជាក់?</span>
+      <button type="button" class="small" id="webBtnLogin" ${dis}>បើក Browser ដើម្បី Login</button>
+    </div>
+    <div class="hint" style="margin-top:6px">បំពេញតែពេល System ត្រូវការ Login។ ពាក្យសម្ងាត់ប្រើតែម្តងពេលចូល ហើយមិនត្រូវបានរក្សាទុកទេ — រក្សាទុកតែ Session លើកុំព្យូទ័រនេះ។ (Password is used once and never stored.)</div>`;
+}
+
+function webLoginUrlValue() {
+  const el = $('#webUrl', main) || $('#wrecUrl', main);
+  return el ? el.value.trim() : '';
+}
+
+function webBindLoginFields(draftKey, isNew, p) {
+  const sysDraft = webEnsureSysDraft(webGetDraft(draftKey));
+  const userEl = $('#webLoginUser', main);
+  const passEl = $('#webLoginPass', main);
+  if (!userEl || !passEl) return;
+  if (webState.secret.key !== draftKey) webState.secret = { key: draftKey, value: '' };
+  userEl.addEventListener('input', () => { sysDraft.loginUser = userEl.value; });
+  passEl.addEventListener('input', () => { webState.secret = { key: draftKey, value: passEl.value }; });
+  const signIn = () => {
+    if (!passEl.value) {
+      toast('សូមបំពេញពាក្យសម្ងាត់ (Enter the password)', true);
+      passEl.focus();
+      return;
+    }
+    webStartLoginJob(isNew, p, { auto: true });
+  };
+  [userEl, passEl].forEach((el) => el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (el === userEl && !passEl.value) passEl.focus(); else signIn();
+  }));
+  $('#webBtnSignIn', main).addEventListener('click', signIn);
+  $('#webBtnPassShow', main).addEventListener('click', () => { passEl.type = passEl.type === 'password' ? 'text' : 'password'; });
+  $('#webBtnLogin', main).addEventListener('click', () => webStartLoginJob(isNew, p));
+}
+
+/* A typed but unused password means "log in first, then do this". */
+function webLoginFirst(draftKey, isNew, p, then) {
+  if (webState.secret.key !== draftKey || !webState.secret.value) return false;
+  webStartLoginJob(isNew, p, { auto: true, then });
+  return true;
+}
+
 function webLoginBoxHtml(loginJob) {
   if (!loginJob) return '';
   if (loginJob.waiting_login) {
@@ -584,7 +649,7 @@ function webLoginBoxHtml(loginJob) {
   return `
     <div class="web-login-box">
       <div class="row">
-        <span>⏳ កំពុងបើក Browser សម្រាប់ Login... (Opening browser for login...)</span>
+        <span>⏳ ${loginJob.auto ? 'កំពុង Login ចូល System... (Logging in...)' : 'កំពុងបើក Browser សម្រាប់ Login... (Opening browser for login...)'}</span>
         <span class="spacer"></span>
         <button type="button" class="small danger" id="webBtnLoginCancel" ${loginJob.cancelling ? 'disabled' : ''}>បោះបង់ (Cancel)</button>
       </div>
@@ -694,13 +759,8 @@ function webSystemCardHtml(p, sid, vals, sysDraft, disabled, hasScript) {
           <span class="row" id="webLoginStatus">${webLoginStatusHtml(sid, sysDraft, vals.url, disabled)}</span>
         </div>
         <label for="webUrl">តំណភ្ជាប់ System (System URL)</label>
-        <div class="row">
-          <input type="url" id="webUrl" class="web-url" style="flex:1;min-width:220px" value="${esc(vals.url)}" placeholder="https://my-system.example.com/admin" ${dis}>
-          <button type="button" id="webBtnLogin" ${dis}>🔐 បើក Browser ដើម្បី Login</button>
-        </div>
-        <div class="hint" style="margin-top:6px">
-          Login ជាជម្រើសបន្ថែម (មិនចាំបាច់ទេបើមិនត្រូវការគណនី)។ ពាក្យសម្ងាត់មិនត្រូវបានរក្សាទុកទេ — រក្សាទុកតែ Session លើកុំព្យូទ័រនេះប៉ុណ្ណោះ។ (Login is optional; password is never stored, only the session on this computer.)
-        </div>
+        <input type="url" id="webUrl" class="web-url" value="${esc(vals.url)}" placeholder="https://my-system.example.com/admin" ${dis}>
+        ${webLoginFieldsHtml(sid || '__new__', sysDraft, disabled)}
         <div id="webLoginBox">${webLoginBoxHtml(activeLoginJob)}</div>
       </div>
 
@@ -714,7 +774,7 @@ function webSystemCardHtml(p, sid, vals, sysDraft, disabled, hasScript) {
           <button type="button" class="primary" id="webBtnScan" ${dis}>🗺 ស្កេន Menu ទាំងអស់</button>
           <label class="inline"><input type="checkbox" id="webSysDeep" ${sysDraft.deep ? 'checked' : ''} ${dis}> ស្កេនជ្រៅ (យូរជាង)</label>
         </div>
-        ${sysData && sysData.login_page ? '<div class="alert warn" style="margin-top:8px">🔒 គេហទំព័រនេះទាមទារឱ្យ Login ជាមុនសិន (This site wants a login). សូមចុច "🔐 បើក Browser ដើម្បី Login" នៅជំហានទី ១ រួចស្កេនម្តងទៀត។</div>' : ''}
+        ${sysData && sysData.login_page ? '<div class="alert warn" style="margin-top:8px">🔒 គេហទំព័រនេះទាមទារឱ្យ Login ជាមុនសិន (This site wants a login). សូមបំពេញ User និង Password នៅជំហានទី ១ រួចចុចស្កេនម្តងទៀត។</div>' : ''}
         ${warnings.length ? `<div class="alert warn" style="margin-top:8px">${warnings.map((w) => `• ${esc(w)}`).join('<br>')}</div>` : ''}
         <div class="row" style="margin-top:10px">
           <input type="search" id="webPageSearch" style="flex:1;min-width:180px" value="${esc(sysDraft.search)}" placeholder="🔍 ស្វែងរកតាមចំណងជើង ឬ Path... (Search pages...)" ${dis}>
@@ -761,7 +821,7 @@ function webSystemCardHtml(p, sid, vals, sysDraft, disabled, hasScript) {
 function webReadFormVals(draftForm) {
   const prev = draftForm || {};
   return {
-    url: $('#webUrl', main) ? $('#webUrl', main).value.trim() : (prev.url || ''),
+    url: webLoginUrlValue() || ($('#webUrl', main) ? '' : (prev.url || '')),
     hide: $('#webHide', main) ? $('#webHide', main).checked : prev.hide !== false,
     max_pages: $('#webPages', main) ? (Number($('#webPages', main).value) || 1) : (prev.max_pages || 1),
     seconds: Number($('#webSeconds', main) && $('#webSeconds', main).value) || prev.seconds || 60,
@@ -1021,7 +1081,7 @@ function webRenderLoginStatusEl(sid, sysDraft, urlVal, disabled) {
   box.innerHTML = webLoginStatusHtml(sid, sysDraft, urlVal, disabled);
   const forgetBtn = $('#webBtnForgetLogin', box);
   if (forgetBtn) {
-    forgetBtn.addEventListener('click', () => webForgetLogin(sid, ($('#webUrl', main) && $('#webUrl', main).value) || urlVal));
+    forgetBtn.addEventListener('click', () => webForgetLogin(sid, webLoginUrlValue() || urlVal));
   }
 }
 
@@ -1177,6 +1237,7 @@ async function webPollLoginJob(jobId, sid, misses = 0) {
     await loadProjects();
     await refreshProject();
     if (S.section === 'website') render();
+    if (j.status === 'done' && lj.then && S.section === 'website' && S.sid === sid && S.project) lj.then(S.project);
     return;
   }
 
@@ -1191,7 +1252,7 @@ async function webPollLoginJob(jobId, sid, misses = 0) {
   setTimeout(() => webPollLoginJob(jobId, sid, 0), 1000);
 }
 
-async function webStartLoginJob(isNew, p) {
+async function webStartLoginJob(isNew, p, { auto = false, then = null } = {}) {
   if (webState.busy || webState.chain.active || webState.analyzingSid || webState.scanningSid || webState.loginJob) return;
   const draftKey = isNew ? '__new__' : p.id;
   const draft = webGetDraft(draftKey);
@@ -1200,11 +1261,15 @@ async function webStartLoginJob(isNew, p) {
   const parsed = webParseUrlInput(vals.url);
   if (!parsed) {
     toast('សូមបញ្ចូលតំណភ្ជាប់ http(s) ត្រឹមត្រូវ (Enter a valid system URL)', true);
-    const inp = $('#webUrl', main);
+    const inp = $('#webUrl', main) || $('#wrecUrl', main);
     if (inp) inp.focus();
     return;
   }
 
+  const account = auto
+    ? { user: (webEnsureSysDraft(draft).loginUser || '').trim(), password: webState.secret.value }
+    : {};
+  webState.secret = { key: '', value: '' };
   webState.busy = true;
   let sid = p ? p.id : null;
   try {
@@ -1213,7 +1278,7 @@ async function webStartLoginJob(isNew, p) {
     }
     const res = await api(`/projects/${encodeURIComponent(sid)}/website/login`, {
       method: 'POST',
-      body: { url: parsed.normalized },
+      body: { url: parsed.normalized, ...account },
     });
     const jid = jobIdFrom(res);
     if (!jid) throw new Error('ម៉ាស៊ីនមេមិនបានផ្ញើ Job ID មកវិញទេ (Missing job id)');
@@ -1222,6 +1287,8 @@ async function webStartLoginJob(isNew, p) {
       jobId: jid,
       status: (res.job && res.job.status) || 'running',
       waiting_login: !!(res.job && res.job.waiting_login),
+      auto,
+      then,
       confirming: false,
       cancelling: false,
       error: '',
@@ -1250,6 +1317,7 @@ async function webStartDiscoverJob(isNew, p) {
     if (inp) inp.focus();
     return;
   }
+  if (webLoginFirst(draftKey, isNew, p, (proj) => webStartDiscoverJob(false, proj))) return;
 
   webState.busy = true;
   let sid = p ? p.id : null;
@@ -1670,10 +1738,7 @@ function webBindSystemEvents(p, sid, isNew, hasScript, disabled) {
     });
   }
 
-  const loginBtn = $('#webBtnLogin', main);
-  if (loginBtn) {
-    loginBtn.addEventListener('click', () => webStartLoginJob(isNew, p));
-  }
+  webBindLoginFields(draftKey, isNew, p);
 
   const deepCb = $('#webSysDeep', main);
   if (deepCb) {
@@ -1922,7 +1987,12 @@ async function secWebsite() {
     ${webStepsHtml(sid)}
     ${mode === 'record'
       ? `<div class="card" id="webAnalyzeCard">${webModeSwitchHtml('record', locked)}
-          <div class="hint">🔐 System ត្រូវការ Login? ចុច Login ម្តងក្នុងផ្ទាំង «System របស់ខ្ញុំ» ឬ Login ផ្ទាល់ក្នុងផ្ទាំងថត (ជំហាន Login មិនត្រូវបានថតទេ)។</div></div>${wrecPanelHtml(p, globalRunning)}`
+          <div class="web-sys-step" style="margin-bottom:0">
+            <div class="web-sys-step-h"><span>🔐 Login ចូល System (បើត្រូវការ)</span><span class="spacer"></span>
+              <span class="row" id="webLoginStatus"></span></div>
+            ${webLoginFieldsHtml(sid, sysDraft, globalRunning)}
+            <div id="webLoginBox">${webLoginBoxHtml(webState.loginJob && webState.loginJob.sid === sid ? webState.loginJob : null)}</div>
+          </div></div>${wrecPanelHtml(p, globalRunning)}`
       : mode === 'system'
       ? webSystemCardHtml(p, sid, formVals, sysDraft, globalRunning, hasScript)
       : webAnalyzeCardHtml(formVals, globalRunning, true, hasScript)}
@@ -1966,7 +2036,16 @@ async function secWebsite() {
   webObserveAnalyzeSubstep(sid);
   webBindModeSwitch(sid);
   webBindFormDraft(sid, mode === 'system');
-  if (mode === 'record') wrecBind(p, globalRunning);
+  if (mode === 'record') {
+    wrecBind(p, globalRunning);
+    webBindLoginFields(sid, false, p);
+    webBindLoginBoxButtons();
+    const wUrl = $('#wrecUrl', main);
+    if (wUrl) wUrl.addEventListener('input', () => webScheduleLoginCheck(sid, wUrl.value));
+    webRenderLoginStatusEl(sid, sysDraft, webLoginUrlValue(), globalRunning);
+    const typed = webParseUrlInput(webLoginUrlValue());
+    if (typed && sysDraft.loginCheckUrl !== typed.normalized && !sysDraft.loginChecking) webCheckLoginStatus(sid, typed.normalized);
+  }
 
   const btnNew = $('#webBtnNew', main);
   if (btnNew) {

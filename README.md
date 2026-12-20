@@ -296,6 +296,51 @@ Right-click លើឈ្មោះ Track អក្សរ → **✨ Caption Style*
 
 **តេស្ត:** `python scripts\studio\test_aistudio_hub.py` (និង `test_aistudio_p0.py`, `test_scriptgen_parse.py`, `test_captions.py`, … )
 
+### ៤.១៩ 🎬 Director Bridge — បញ្ជាការកាត់តវីដេអូពី Terminal ឬពី Bionic (AI)
+`scripts/studio/director.py` គឺជា bridge បញ្ជាការកាត់ត (director control) តាម REST API របស់ Studio (--port 7870)។ គ្រប់ការកែទាំងអស់ជា **គម្រោង editorពិត** — បើក `http://127.0.0.1:7870` ដើម្បីមើល/កែទៀតបាន។ ចាប់ផ្តើម៖
+```powershell
+python scripts\studio\director.py up        # បើក Server នៅក្រោយការ (background)
+python scripts\studio\director.py status    # ស្ថានភាព · NVENC · fonts · presets · projects
+python scripts\studio\director.py down      # បិទ Server
+```
+
+**បញ្ជាកាត់ត (real edit process):**
+
+| បញ្ជា | មុខងារ |
+| :--- | :--- |
+| `director projects` | រាយគម្រោង editor |
+| `director new "ឈ្មោះ" [--w --h --fps]` | បង្កើតគម្រោងថ្មី |
+| `director show [latest]` | មើល Timeline ទាំងមូល (tracks · clips · ពេលវេលា) |
+| `director add [latest] file.mp4 file.png --track V1 [--start S]` | Upload ឯកសារ + ដាក់ clip (ripple តាមគ្នា) |
+| `director tts [latest] --text "..." [--voice --preset --style] [--subs]` | បង្កើតសំឡេង AI ខ្មែរ → clip A1 + subtitles T1 (`--subs` ប្រើ segments ពី VoxCPM2) |
+| `director text [latest] --text "..." --track T2 [--start --dur --size --color --font]` | បន្ថែម ចំណងជើង/អក្សរ |
+| `director clip [latest] list\|del\|move\|trim\|split ...` | កាត់ត timeline: មើល · លុប (`--ripple`) · ផ្លាស់ · កាត់គែម · ប្រសាទ |
+| `director export [latest] [--filename --format] [--wait]` | Render MP4/MP3/WAV/SRT (job នៅក្រោយការ · `--wait` រង់ចាំលទ្ធផល) |
+| `director jobs` / `director job <id> --wait` | ស្ថានភាព job |
+
+**ឧទាហរណ៍ផលិតវីដេអូពេញលេញមួយពី shell:**
+```powershell
+python scripts\studio\director.py new "រឿងរបស់ខ្ញុំ"
+python scripts\studio\director.py add latest intro.jpg bgm.mp3 --track V1
+python scripts\studio\director.py tts latest --text "អត្ថបទខ្មែររបស់អ្នក" --subs
+python scripts\studio\director.py export latest --wait
+```
+> 💡 **Bionic (AI agent)** អាចប្រើ bridge នេះជា «director control panel» — ពោលគឺលោកអ្នកនិយាយតាម chat (ខ្មែរ/អង់គ្លេស) ហើយ Bionic បញ្ជាការកាត់តទាំងមូលតាម `director.py`: បង្កើតគម្រោង · បញ្ចូលឯកសារ · សរសេរ script · បង្កើតសំឡេង · ដាក់ timeline · render។ បើក project ក្នុង browser ដើម្បីមើលលទ្ធផលត្រង់ៗ (refresh tab បន្ទាប់ពី director កែ)។
+
+### ៤.២០ 🌐 ការអានតាមភាសាឆ្លាត (អានតាមភាសាដើម — ខ្មែរ + អង់គ្លេស + ផ្សេងៗ)
+VoxCPM2 អានភាសាបាន **៣០ ភាសាដោយផ្ទាល់** (ខ្មែរ · អង់គ្លេស · ថៃ · ឡាវ · វៀតណាម · ចិន · កូរ៉េ · ជប៉ុន …) ដោយមិនត្រូវការសញ្ញាភាសាទេ។ មុខងារថ្មី **`scripts/langmix.py`** ស្គាល់ភាសាក្នុងអត្ថបទលាយ ហើយអានតាមភាសានីមួយៗ។ ជ្រើសពីផ្ទាំង **🎙 សំឡេង AI** (🌐 ភាសាក្នុងអត្ថបទ) ឬពី terminal/director៖
+
+| ម៉ូដ | របៀបអាន |
+| :--- | :--- |
+| 🤖 **auto** (លំនាំដើម · ឆ្លាតវៃ) | ពាក្យខ្ចី La-tin **តែមួយ** (Facebook · WiFi · CEO) → អានជាសំឡេងខ្មែរ (វចនានុក្រម `foreign_words.json`) · ឃ្លា/ពាក្យអង់គ្លេស **ច្រើន** → អានជាអង់គ្លេសដើម · ភាសាផ្សេង (ថៃ ចិន វៀត…) → អានតាមភាសាដើម · លេខក្នុងប្រយោគខ្មែរ → ពាក្យខ្មែរ តែលេខក្នុងប្រយោគអង់គ្លេសនៅដដែល (អានជាអង់គ្លេស) |
+| 🌍 **native** | គ្រប់ភាសារក្សាអក្សរដើមទាំងអស់ — model អានតាមភាសានីមួយៗ |
+| 🇰🇭 **khmer** (បុរាណ) | ពាក្យ La-tin ទាំងអស់អានជាសំឡេងខ្មែរ |
+
+* 🔀 **អានភាសានីមួយៗដាច់ពីគ្នា** (`lang_split` · checkbox ក្នុងផ្ទាំង 🎙): ប្រយោគលាយភាសា (Hello តើអ្នក…) ត្រូវបានបំបែកជាភាគី (ខ្មែរ/អង់គ្លេស/…) ដោយ `langmix.voice_pieces()` ហើយផលិតសំឡេងដាច់ៗពីគ្នាដោយសំឡេងដដែល — អង់គ្លេសស្តាប់ជាអង់គ្លេស ខ្មែរជាខ្មែរ (យឺតជាងបន្តិច)
+* ឧបករណ៍ត្រួតពិនិត្យ: `python scripts\studio\director.py detect --text "..."` (offline — បង្ហាញភាសា + អ្វីដែលសំឡេងនឹងអានក្នុងម៉ូដទាំង ៣) · API: `POST /api/lang-detect` · `lang_mode` ក្នុង body របស់ `/api/projects/{pid}/tts` · `--lang-mode auto|native|khmer` ក្នុង `director tts`
+* Caption/Subtitle **នៅតែបង្ហាញអក្សរដើម** — មានតែសំឡេងប៉ុណ្ណោះដែលអានតាមភាសា
+* តេស្ត: `python scripts\test_langmix.py` (28 tests)
+
 ## 🎤 ៥. របៀបប្រើប្រាស់តាម Command
 
 ### A. បង្កើតសំឡេង AI ខ្មែរធម្មតា (Text-to-Speech)
@@ -345,5 +390,6 @@ Right-click លើឈ្មោះ Track អក្សរ → **✨ Caption Style*
 * `resources/voice_library.json` — អ្នកអាន (ប្រុស/ស្រី · អាយុ · លក្ខណៈសំឡេង) · `resources/voices/` — អ្នកអានរបស់អ្នក + សំឡេង Lock
 * `examples/sample_storyboard.json` — គំរូ Storyboard JSON សម្រាប់ `video_pipeline.py`
 * `references/low_vram_gguf_guide.md` — ការណែនាំប្រើ `GGUF Q8_0` សម្រាប់ GPU 4 GB ឬ CPU
-#   v o x c p m - k h m e r s t u d i o  
+#   v o x c p m - k h m e r s t u d i o 
+ 
  
