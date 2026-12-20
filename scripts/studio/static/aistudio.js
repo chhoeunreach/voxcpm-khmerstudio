@@ -22,21 +22,6 @@
   function val(id) { const el = document.getElementById(id); return el ? el.value : ''; }
   function setVal(id, v) { const el = document.getElementById(id); if (el) el.value = v ?? ''; }
 
-  async function loadVoices() {
-    if (AS.voices.length) return AS.voices;
-    try { AS.voices = (await api('/api/studio/voices')).voices || []; } catch { AS.voices = []; }
-    return AS.voices;
-  }
-
-  function voiceOptions(selected) {
-    const opts = ['<option value="">— ជ្រើសសំឡេង —</option>'];
-    for (const v of AS.voices) {
-      const label = `${v.name || v.id} · ${v.gender || ''} · ${v.age || ''}`.replace(/\s+·\s+·\s+/g, ' · ').trim();
-      opts.push(`<option value="${esc(v.id)}" ${v.id === selected ? 'selected' : ''}>${esc(label)}</option>`);
-    }
-    return opts.join('');
-  }
-
   function renderStep(active) {
     const steps = [['setup','1. Project'],['script','2. Script'],['chars','3. Characters'],['voices','4. Voices']];
     return `<div class="as-steps">${steps.map(([k,l]) => `<button class="as-step ${active===k?'on':''}" data-step="${k}">${l}</button>`).join('')}</div>`;
@@ -59,6 +44,7 @@
     p.name = val('asName') || p.name;
     p.project_type = val('asType') || p.project_type;
     p.config = {
+      ...p.config,
       language: val('asLang') || 'auto',
       target_audience: val('asAudience') || 'general',
       category: val('asCategory') || 'story',
@@ -311,42 +297,13 @@
       }
 
       if (step === 'voices') {
-        const chars = p.characters || [];
-        const asg = p.voice_assignments || [];
-        const byId = Object.fromEntries(asg.map(a => [a.character_id, a]));
-        host.innerHTML = `
-          <div class="row" style="margin-bottom:8px;gap:8px;align-items:center;">
-            <button id="asAutoVoices" class="small">⚡ Auto assign voices</button>
-            <span class="hint">Auto uses gender/age/role against the local voice library.</span>
-          </div>
-          <div class="as-list">${chars.map(ch => {
-            const a = byId[ch.id] || {};
-            return `<div class="as-card">
-              <div class="as-card-h">${esc(ch.name||'Character')} <span class="hint">(${esc(ch.role||'')}, ${esc(ch.gender||'')}, ${esc(ch.age_group||'')})</span></div>
-              <label>Voice</label>
-              <select data-voice-for="${esc(ch.id)}">${voiceOptions(a.voice_id)}</select>
-              <div class="hint">Mode: ${esc(a.mode||'auto')} · Style: ${esc(a.style||'storytelling')} · ${esc(a.voice_name||'')}</div>
-            </div>`;
-          }).join('') || '<div class="hint">No characters yet. Generate script first.</div>'}
-          </div>
-          <div class="as-out">
-            ${[['stock', '🖼 Free photo for each scene'], ['captions', '💬 Captions'], ['music', '🎵 Background music']].map(([k, l]) =>
-              `<label class="check"><input type="checkbox" data-out="${k}" ${AS.out[k] ? 'checked' : ''}> ${l}</label>`).join('')}
-          </div>`;
+        host.innerHTML = '<div id="asvHost"></div><div class="as-out"></div>';
+        ASVoices.render(host.querySelector('#asvHost'), p);  // the tools of the 🎙 សំឡេង AI menu, per character
+        host.querySelector(':scope > .as-out').innerHTML = [['stock', '🖼 Free photo for each scene'], ['captions', '💬 Captions'], ['music', '🎵 Background music']].map(([k, l]) =>
+          `<label class="check"><input type="checkbox" data-out="${k}" ${AS.out[k] ? 'checked' : ''}> ${l}</label>`).join('');
         host.querySelectorAll('[data-out]').forEach(el => { el.onchange = () => { AS.out[el.dataset.out] = el.checked; }; });
-        host.querySelector('#asAutoVoices').onclick = autoAssign;
-        host.querySelectorAll('[data-voice-for]').forEach(el => {
-          el.onchange = () => {
-            const cid = el.dataset.voiceFor;
-const ch = chars.find(x => x.id === cid) || {};
-            const set = { voice_id: el.value, mode: 'manual', voice_name: (AS.voices.find(v => v.id === el.value) || {}).name || '' };
-            const rows = p.voice_assignments ||= [];
-            const row = rows.find(x => x.character_id === cid);
-            if (row) Object.assign(row, set);
-            else rows.push({ character_id: cid, character_name: ch.name || '', style: 'storytelling', ...set });
-            msg('Voice updated (manual).');
-          };
-        });
+        const auto = host.querySelector('#asAutoVoices');
+        if (auto) auto.onclick = autoAssign;
       }
     }
 
@@ -356,7 +313,13 @@ const ch = chars.find(x => x.id === cid) || {};
       try {
         msg('Assigning voices...');
         const r = await api('/api/studio/assign-voices', { method: 'POST', body: { characters: p.characters || [], language: (p.config||{}).language || 'km' } });
-        p.voice_assignments = r.voice_assignments || [];
+        // new speakers; the style and fine tuning chosen for a character stay
+        const old = Object.fromEntries((p.voice_assignments || []).map(a => [a.character_id, a]));
+        p.voice_assignments = (r.voice_assignments || []).map(a => {
+          const o = old[a.character_id] || {}, keep = {};
+          for (const k of ['preset', 'style_text', 'cfg', 'steps', 'pause_ms']) if (o[k] !== undefined) keep[k] = o[k];
+          return { ...a, ...keep };
+        });
         msg('Auto voice assignment ready.');
         renderBody('voices');
       } catch (e) { msg(e.message || String(e), true); }
@@ -557,23 +520,24 @@ const ch = chars.find(x => x.id === cid) || {};
   /** Scenes + voices -> what /api/docvideo reads: the text (one block per scene) and who says each line. */
   function videoJob(p) {
     const chars = p.characters || [];
-    const voiceOf = c => ((p.voice_assignments || []).find(a => a.character_id === c?.id) || {}).voice_id || '';
-    const narrator = voiceOf(chars.find(c => c.role === 'narrator'));
+    const storyteller = ASVoices.line(p, chars.find(c => c.role === 'narrator')), narrator = storyteller.voice;
+    const speak = c => { if (!c) return storyteller; const l = ASVoices.line(p, c); return { ...l, voice: l.voice || narrator }; };
     const flat = t => String(t || '').replace(/\s+/g, ' ').trim();
     const blocks = [], lines = [], visuals = [];
     for (const s of p.scenes || []) {
-      let rows = (s.dialogue || []).map(d => ({ voice: voiceOf(chars.find(c => sameName(c.name, d.speaker))) || narrator, text: flat(d.text) })).filter(r => r.text);
-      if (!rows.length && flat(s.narration)) rows = [{ voice: narrator, text: flat(s.narration) }];
+      let rows = (s.dialogue || []).map(d => ({ ...speak(chars.find(c => sameName(c.name, d.speaker))), text: flat(d.text) })).filter(r => r.text);
+      if (!rows.length && flat(s.narration)) rows = [{ ...storyteller, text: flat(s.narration) }];
       if (!rows.length) continue;
       const title = /^scene\s*\d+$/i.test(flat(s.title)) ? '' : flat(s.title).slice(0, 70).replace(/[\s។៕.!?]+$/, '');
       blocks.push(`${title ? `${title}\n` : ''}${rows.map(r => r.text).join(' ')}`);
       lines.push(rows);
       visuals.push(flat(s.photo_query) || flat(s.visual_prompt || s.title).split(',')[0]);  // short search words; a drawing prompt is too long to find photos
     }
+    const { cap_chars, ...tts } = askOtherLang(blocks.join('\n'), { ...ASVoices.settings(p) });
     const c = p.config || {}, [width, height] = SIZES[c.aspect] || SIZES['16:9'];
     return { text: blocks.join('\n\n') + '\n', options: {
       name: p.name || p.script.title || 'AI Studio', width, height, fps: 30, preset: 'reading', voice: narrator, scene_lines: lines,
-      speak_numbers: true, prosody: true, verify: 2, read_titles: false, captions: AS.out.captions, cap_anim: 'karaoke',
+      ...tts, ...(cap_chars ? { cap_chars } : {}), read_titles: false, captions: AS.out.captions,
       cap_entrance: 'pop', cap_style: 'outline', transition: 'dissolve', gap: 0.6, ken_burns: true,
       ...(AS.out.stock ? { stock: true, visuals, stock_topic: p.script.topic || p.script.title || '' } : {}),
       ...(AS.out.music ? { music: '@auto', moods: MOODS[c.tone] || [] } : {}),
@@ -582,6 +546,7 @@ const ch = chars.find(x => x.id === cid) || {};
 
   async function openInEditor() {
     const p = collectSetup();
+    ASVoices.stop();  // a test voice still being made would hold up the build
     const v = videoJob(p);
     if (!v.options.scene_lines.length) { goStep('script'); return nothingToBuild(true); }
     AS.busy = true;
@@ -631,6 +596,8 @@ const ch = chars.find(x => x.id === cid) || {};
       else toast(e.message || String(e), true);
     }
   }
+
+  window.openAiStudioStep = step => open(step);  // back from the voice manager / dictionary
 
   async function openStudio() {
     await loadVoices();

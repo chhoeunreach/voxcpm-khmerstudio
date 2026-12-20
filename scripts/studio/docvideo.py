@@ -627,7 +627,7 @@ def build_project(
                 cap_y = scene_cap.get("y", lay["cap_y"])
                 clip_props = {key: value for key, value in scene_cap.items() if key not in ("y", "_slide")}
                 caps = [p for sg in segs for p in split_caption_units(
-                    sg["text"], float(sg["start"]), float(sg["end"]), int(lay["cap_chars"]))]
+                    sg["text"], float(sg["start"]), float(sg["end"]), int(opts.get("cap_chars") or lay["cap_chars"]))]
                 for sg in caps:
                     cs = snap(start + lead + float(sg["start"]), fps)
                     cd = max(0.4, round(float(sg["end"]) - float(sg["start"]), 4))

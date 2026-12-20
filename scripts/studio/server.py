@@ -2645,6 +2645,22 @@ def start_export(pid: str, body: dict[str, Any]):
 
 
 # ------------------------------------------------------------------ document -> video
+def _voice_style(x: dict[str, Any]) -> dict[str, Any]:
+    """The way one character speaks (only what was set): style preset, own style text, CFG, steps, pause."""
+    out: dict[str, Any] = {}
+    if x.get("preset") is not None:
+        out["preset"] = str(x["preset"])
+    if str(x.get("style") or "").strip():
+        out["style"] = re.sub(r"[()]", "", str(x["style"]).strip())[:400]
+    for k, lo, hi, kind in (("cfg", 1, 4, float), ("steps", 4, 30, int), ("pause_ms", 0, 1000, int)):
+        if x.get(k) not in (None, ""):
+            try:
+                out[k] = kind(min(hi, max(lo, float(x[k]))))
+            except (TypeError, ValueError):
+                pass
+    return out
+
+
 def run_docvideo(job_id: str, pid: str, doc: Path, opts: dict[str, Any], ref: Path | None, bgm: Path | None) -> None:
     import soundfile as sf
 
@@ -2655,7 +2671,7 @@ def run_docvideo(job_id: str, pid: str, doc: Path, opts: dict[str, Any], ref: Pa
     try:
         project = read_project(pid)
         tts_body = {k: opts.get(k) for k in ("preset", "style", "voice", "model", "device", "cfg", "steps", "pause_ms", "ref_text",
-                                             "verify", "prosody")
+                                             "verify", "prosody", "lang_mode", "lang_split")
                     if opts.get(k) not in (None, "")}
         tts_body["speak_numbers"] = bool(opts.get("speak_numbers", True))
         tts_meta = dict(tts_body)
@@ -2664,22 +2680,26 @@ def run_docvideo(job_id: str, pid: str, doc: Path, opts: dict[str, Any], ref: Pa
             project["media"][ref_m["id"]] = ref_m
             tts_meta["ref_media"] = ref_m["id"]
 
-        def scene_lines() -> list[dict[str, str]]:
-            """AI Studio: who says what in this scene, [{voice, text}]; neighbours with one voice are read together."""
+        base_meta = dict(tts_meta)
+
+        def scene_lines() -> list[dict[str, Any]]:
+            """AI Studio: who says what in this scene: [{text, voice, preset, style, cfg, steps, pause_ms}].
+            Neighbours read in the same way are joined."""
             rows = opts.get("scene_lines") or []
             n = int(job.get("scene") or 0) - 1
-            out: list[dict[str, str]] = []
+            out: list[dict[str, Any]] = []
             for x in (rows[n] if 0 <= n < len(rows) else None) or []:
-                words, vid = str(x.get("text") or "").strip(), str(x.get("voice") or opts.get("voice") or "")
+                words = str(x.get("text") or "").strip()
                 if not words:
                     continue
-                if out and out[-1]["voice"] == vid:
+                how = {"voice": str(x.get("voice") or opts.get("voice") or ""), **_voice_style(x)}
+                if out and {k: v for k, v in out[-1].items() if k != "text"} == how:
                     out[-1]["text"] += " " + words
                 else:
-                    out.append({"voice": vid, "text": words})
+                    out.append({**how, "text": words})
             return out
 
-        def synth_lines(lines: list[dict[str, str]], max_chars: int) -> tuple[np.ndarray, int, list[dict[str, Any]]]:
+        def synth_lines(lines: list[dict[str, Any]], max_chars: int) -> tuple[np.ndarray, int, list[dict[str, Any]]]:
             parts, segs, cursor, sr = [], [], 0.0, 48000
             pause = int(opts.get("line_pause_ms", 450))
             span = job.get("span")  # the scene's slice of the bar, shared out between its lines
@@ -2688,8 +2708,7 @@ def run_docvideo(job_id: str, pid: str, doc: Path, opts: dict[str, Any], ref: Pa
                     raise docvideo.Cancelled()
                 if span:
                     job["span"] = [span[0] + (span[1] - span[0]) * k / len(lines) for k in (i, i + 1)]
-                audio, sr, got = synthesize(ln["text"], {**tts_body, "voice": ln["voice"], "max_chars": max_chars},
-                                            None, job)
+                audio, sr, got = synthesize(ln["text"], {**tts_body, **ln, "max_chars": max_chars}, None, job)
                 segs += [{**x, "start": round(x["start"] + cursor, 3), "end": round(x["end"] + cursor, 3)} for x in got]
                 parts.append(audio)
                 cursor += audio.shape[0] / sr
@@ -2704,7 +2723,10 @@ def run_docvideo(job_id: str, pid: str, doc: Path, opts: dict[str, Any], ref: Pa
             lines = scene_lines()
             if lines:
                 # "regenerate" in the editor reads a one-voice scene in the same voice again
-                tts_meta["voice"] = lines[0]["voice"] if len(lines) == 1 else str(opts.get("voice") or "")
+                tts_meta.clear()
+                tts_meta.update(base_meta)
+                if len(lines) == 1:
+                    tts_meta.update({k: v for k, v in lines[0].items() if k != "text"})
                 audio, sr, segs = synth_lines(lines, max_chars)
             else:
                 audio, sr, segs = synthesize(text, {**tts_body, "max_chars": max_chars},
@@ -3601,7 +3623,8 @@ def _start_studio_job(work: Callable[[dict[str, Any]], Any], mode: str = "") -> 
     # same moment never sees it change size
     job: dict[str, Any] = {"id": jid, "status": "running", "stage": "start", "progress": 0.02, "mode": mode,
                            "detail": "", "started": time.time(), "cancel": False, "result": None, "error": "",
-                           "mt_done": 0}
+                           "mt_done": 0, "loading": False, "unit": 0, "units": 0, "unit_text": "", "span": None,
+                           "take_scores": [], "last_score": None, "retakes": 0, "done": 0, "total": 0}
     _SCRIPT_JOBS[jid] = job
 
     def run() -> None:
@@ -3674,12 +3697,63 @@ def studio_assign_voices(body: dict[str, Any]):
 
 @app.get("/api/studio/voices")
 def studio_voices():
-    voices = _voice_library()
-    # only expose safe metadata
-    safe = []
-    for v in voices:
-        safe.append({k: v.get(k) for k in ("id", "name", "gender", "age", "note", "popular") if k in v})
-    return {"voices": safe}
+    # the shipped speakers and your own (added, cloned); only safe metadata
+    keys = ("id", "name", "gender", "age", "note", "popular", "locked", "cloned", "sample_v", "builtin")
+    return {"voices": [{k: v[k] for k in keys if k in v} for v in list_voices()]}
+
+
+PREVIEW_DIR = Path(tempfile.gettempdir()) / "kvs_voice_previews"
+
+
+@app.post("/api/studio/voice-preview")
+def studio_voice_preview(body: dict[str, Any]):
+    """Listen before building: the same words read in one or several ways (voice x style) -> background job.
+
+    {text, takes: [{voice, preset, style, cfg, steps, pause_ms, label}], settings: {model, device, lang_mode, ...}}
+    Poll /api/studio/script-jobs/{job_id}; result.takes = [{i, label, url, duration}].
+    """
+    text = str(body.get("text") or "").strip()[:600]
+    takes = [t for t in (body.get("takes") or []) if isinstance(t, dict)][:8]
+    if not text:
+        raise HTTPException(400, "សូមវាយអត្ថបទជាមុនសិន")
+    if not takes:
+        raise HTTPException(400, "សូមជ្រើសសំឡេងជាមុនសិន")
+    for t in takes:
+        if t.get("voice"):
+            get_voice(str(t["voice"]))
+    st = body.get("settings") if isinstance(body.get("settings"), dict) else {}
+    base = {k: st[k] for k in ("model", "device", "lang_mode", "lang_split", "speak_numbers", "prosody", "verify")
+            if st.get(k) not in (None, "")}
+
+    def work(job: dict[str, Any]) -> dict[str, Any]:
+        import soundfile as sf
+        PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+        for old in PREVIEW_DIR.glob("*.wav"):
+            if time.time() - old.stat().st_mtime > 86400:
+                old.unlink(missing_ok=True)
+        out = []
+        job.update(stage="tts", total=len(takes))
+        for i, t in enumerate(takes):
+            job.update(done=i, detail=str(t.get("label") or "")[:80], take_scores=[],
+                       span=[0.03 + 0.96 * k / len(takes) for k in (i, i + 1)])
+            audio, sr, _ = synthesize(text, {**base, "voice": str(t.get("voice") or ""), **_voice_style(t)}, None, job)
+            if job.get("cancel"):
+                break
+            name = f"{job['id']}_{i}.wav"
+            sf.write(str(PREVIEW_DIR / name), audio, sr)
+            out.append({"i": i, "label": str(t.get("label") or ""), "url": f"/api/studio/voice-preview/{name}",
+                        "duration": round(audio.shape[0] / sr, 2)})
+        return {"takes": out}
+
+    return {"job_id": _start_studio_job(work, "voice")}
+
+
+@app.get("/api/studio/voice-preview/{name}")
+def studio_voice_preview_file(name: str):
+    p = PREVIEW_DIR / name
+    if not re.fullmatch(r"[0-9a-f]+_\d+\.wav", name) or not p.exists():
+        raise HTTPException(404, "No preview")
+    return FileResponse(p, media_type="audio/wav")
 
 
 # ------------------------------------------------------------------ AI Video Studio

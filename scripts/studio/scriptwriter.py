@@ -14,7 +14,7 @@ import re
 import uuid
 from typing import Any
 
-_DIALOGUE_RE = re.compile(r"^\s*([A-Za-z\u1780-\u17FF][A-Za-z\u1780-\u17FF\s]{0,28}?)[\s]*[:：]\s*(.+?)\s*$")
+_DIALOGUE_RE = re.compile(r"^(?![^:៖]*\bhttps?:)\s*([A-Za-z\u1780-\u17FF][A-Za-z\u1780-\u17FF\s]{0,28}?)[\s]*[:：]\s*(.+?)\s*$")
 _NARRATOR_NAMES = {"narrator", "អ្នកនិទាន", "និទានការ", "narration", "voiceover"}
 
 

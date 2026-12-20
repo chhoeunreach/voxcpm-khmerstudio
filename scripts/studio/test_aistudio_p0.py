@@ -120,6 +120,12 @@ def test_suggest_setup_and_languages():
     assert SW.resolve_language("en", "មានកសិករ") == "en"
 
 
+def test_a_web_link_is_not_a_character():
+    import scriptwriter as SW
+    got = SW.parse_dialogue_lines("សូមមើល https://example.com ។\nhttp://a.b\nសុខ: មើល https://example.com")
+    assert [x["speaker"] for x in got] == ["Narrator", "Narrator", "សុខ"], got
+
+
 def test_one_narrator_in_a_mixed_story():
     import scriptwriter as SW
     scenes = SW.build_scenes_from_scriptgen({"scenes": [

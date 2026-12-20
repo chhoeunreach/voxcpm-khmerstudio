@@ -870,6 +870,44 @@ async function regenerateVoice(c, text, btn) {
   }
 }
 
+/** Text made ready to be read aloud: no links, markdown, doubled punctuation or stray symbols. */
+function cleanForSpeech(t) {
+  t = t.replace(/\uFEFF/g, '').replace(/[\u200B-\u200D\u2060\u00A0]/g, ' ');
+  t = t.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
+  // remove URLs / emails
+  t = t.replace(/https?:\/\/\S+/gi, ' ');
+  t = t.replace(/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g, ' ');
+  // remove markdown/code markers but keep readable text
+  t = t.replace(/```[\s\S]*?```/g, m => m.replace(/```/g, ' '));
+  t = t.replace(/`([^`]+)`/g, '$1');
+  t = t.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
+  t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
+  t = t.replace(/[*_~#>]+/g, ' ');
+  // clean bullets / numbering artifacts at line starts
+  t = t.replace(/^\s*[-•·●▪◦]+\s*/gm, '');
+  t = t.replace(/^\s*\d+[.)]\s+/gm, '');
+  // normalize quotes/brackets for speech
+  t = t.replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'");
+  t = t.replace(/[()\[\]{}<>]/g, ' ');
+  // normalize punctuation for native Khmer speaking
+  t = t.replace(/\.{3,}/g, '។');
+  t = t.replace(/\.{2}/g, '។');
+  t = t.replace(/([!?])\1+/g, '$1');
+  t = t.replace(/([។៕])\1+/g, '$1');
+  t = t.replace(/\s*:\s*/g, '៖ ');
+  t = t.replace(/\s*;\s*/g, '។ ');
+  // keep punctuation attached, remove extra spaces
+  t = t.replace(/[ ]{2,}/g, ' ');
+  t = t.replace(/ *\n */g, '\n');
+  t = t.replace(/\n{3,}/g, '\n\n');
+  t = t.replace(/\s+([,\.!?។៕៖])/g, '$1');
+  t = t.replace(/([។៕!?])\s*(?=[^\s\n])/g, '$1 ');
+  // remove stray symbols (keep Khmer, Latin, numbers, basic punctuation)
+  t = t.replace(/[^\u1780-\u17FF\u19E0-\u19FF0-9A-Za-z\s,\.!?។៕៖ៗ'"%\-]/g, ' ');
+  t = t.replace(/[ ]{2,}/g, ' ');
+  t = t.split('\n').map(l => l.trim().replace(/\s{2,}/g, ' ')).filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n').trim();
+  return t;
+}
 function initVoicePanel() {
   const ps = $('#ttsPreset');
   const esc = v => String(v).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -971,40 +1009,7 @@ function initVoicePanel() {
     let t = el.value || '';
     if (!t.trim()) return toast('មិនមានអត្ថបទទេ', true);
     const before = t.length;
-    t = t.replace(/\uFEFF/g, '').replace(/[\u200B-\u200D\u2060\u00A0]/g, ' ');
-    t = t.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
-    // remove URLs / emails
-    t = t.replace(/https?:\/\/\S+/gi, ' ');
-    t = t.replace(/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g, ' ');
-    // remove markdown/code markers but keep readable text
-    t = t.replace(/```[\s\S]*?```/g, m => m.replace(/```/g, ' '));
-    t = t.replace(/`([^`]+)`/g, '$1');
-    t = t.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1');
-    t = t.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
-    t = t.replace(/[*_~#>]+/g, ' ');
-    // clean bullets / numbering artifacts at line starts
-    t = t.replace(/^\s*[-•·●▪◦]+\s*/gm, '');
-    t = t.replace(/^\s*\d+[.)]\s+/gm, '');
-    // normalize quotes/brackets for speech
-    t = t.replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'");
-    t = t.replace(/[()\[\]{}<>]/g, ' ');
-    // normalize punctuation for native Khmer speaking
-    t = t.replace(/\.{3,}/g, '។');
-    t = t.replace(/\.{2}/g, '។');
-    t = t.replace(/([!?])\1+/g, '$1');
-    t = t.replace(/([។៕])\1+/g, '$1');
-    t = t.replace(/\s*:\s*/g, '៖ ');
-    t = t.replace(/\s*;\s*/g, '។ ');
-    // keep punctuation attached, remove extra spaces
-    t = t.replace(/[ ]{2,}/g, ' ');
-    t = t.replace(/ *\n */g, '\n');
-    t = t.replace(/\n{3,}/g, '\n\n');
-    t = t.replace(/\s+([,\.!?។៕៖])/g, '$1');
-    t = t.replace(/([។៕!?])\s*(?=[^\s\n])/g, '$1 ');
-    // remove stray symbols (keep Khmer, Latin, numbers, basic punctuation)
-    t = t.replace(/[^\u1780-\u17FF\u19E0-\u19FF0-9A-Za-z\s,\.!?។៕៖ៗ'"%\-]/g, ' ');
-    t = t.replace(/[ ]{2,}/g, ' ');
-    t = t.split('\n').map(l => l.trim().replace(/\s{2,}/g, ' ')).filter((l, i, arr) => !(l === '' && arr[i - 1] === '')).join('\n').trim();
+    t = cleanForSpeech(t);
     el.value = t;
     count();
     toast(`✓ Optimize រួច (សម្រាប់ការនិយាយធម្មជាតិ) (${before} → ${t.length} តួអក្សរ)`);
